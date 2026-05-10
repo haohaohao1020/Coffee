@@ -136,7 +136,6 @@
 <script>
 	import EmptyState from '@/components/EmptyState/EmptyState.vue'
 	import SpecsSelector from '@/components/SpecsSelector/SpecsSelector.vue'
-	import mockApi from '@/mock/mock'
 	
 	export default {
 		components: {
@@ -185,9 +184,9 @@
 			},
 			async loadCategories() {
 				try {
-					const res = await mockApi.getCategories()
-					if (res.code === 200) {
-						this.categories = res.data
+					const res = await this.$api.getCategories()
+					if (res) {
+						this.categories = res
 						if (this.categories.length > 0 && !this.currentCategoryId) {
 							this.currentCategoryId = this.categories[0].id
 						}
@@ -206,9 +205,9 @@
 					if (this.keyword) {
 						params.keyword = this.keyword
 					}
-					const res = await mockApi.getGoodsList(params)
-					if (res.code === 200) {
-						this.goodsList = res.data
+					const res = await this.$api.getGoodsList(params)
+					if (res) {
+						this.goodsList = res
 					}
 				} catch (e) {
 					console.error(e)

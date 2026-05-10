@@ -101,7 +101,6 @@
 
 <script>
 	import EmptyState from '@/components/EmptyState/EmptyState.vue'
-	import mockApi from '@/mock/mock'
 	
 	export default {
 		components: {
@@ -142,9 +141,9 @@
 					if (this.currentTab !== 'all') {
 						params.status = this.currentTab
 					}
-					const res = await mockApi.getOrders(params)
-					if (res.code === 200) {
-						this.orderList = res.data
+					const res = await this.$api.getOrders(params)
+					if (res) {
+						this.orderList = res
 					}
 				} catch (e) {
 					console.error(e)
@@ -176,8 +175,8 @@
 				const confirmed = await this.$utils.showModal('确定要取消该订单吗？')
 				if (confirmed) {
 					try {
-						const res = await mockApi.cancelOrder(id)
-						if (res.code === 200) {
+						const res = await this.$api.cancelOrder(id)
+						if (res) {
 							uni.showToast({ title: '订单已取消', icon: 'success' })
 							this.loadOrders()
 						}
@@ -188,8 +187,8 @@
 			},
 			async payOrder(id) {
 				try {
-					const res = await mockApi.payOrder(id, 'wechat')
-					if (res.code === 200) {
+					const res = await this.$api.payOrder(id, 'wechat')
+					if (res) {
 						uni.showToast({ title: '支付成功', icon: 'success' })
 						this.loadOrders()
 					}
@@ -201,8 +200,8 @@
 				const reason = await this.$utils.showModal('确定要申请退款吗？')
 				if (reason) {
 					try {
-						const res = await mockApi.applyRefund(id, '不需要了')
-						if (res.code === 200) {
+						const res = await this.$api.applyRefund(id, '不需要了')
+						if (res) {
 							uni.showToast({ title: '退款申请已提交', icon: 'success' })
 						}
 					} catch (e) {

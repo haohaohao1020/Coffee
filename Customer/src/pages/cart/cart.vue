@@ -128,7 +128,6 @@
 
 <script>
 	import EmptyState from '@/components/EmptyState/EmptyState.vue'
-	import mockApi from '@/mock/mock'
 	
 	export default {
 		components: {
@@ -171,9 +170,9 @@
 			},
 			async loadCoupons() {
 				try {
-					const res = await mockApi.getAvailableCoupons(this.totalAmount)
-					if (res.code === 200) {
-						this.availableCoupons = res.data
+					const res = await this.$api.getAvailableCoupons(this.totalAmount)
+					if (res) {
+						this.availableCoupons = res
 					}
 				} catch (e) {
 					console.error(e)

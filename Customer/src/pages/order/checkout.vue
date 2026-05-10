@@ -128,7 +128,6 @@
 
 <script>
 	import NavBar from '@/components/NavBar/NavBar.vue'
-	import mockApi from '@/mock/mock'
 	
 	export default {
 		components: {
@@ -180,9 +179,9 @@
 			},
 			async loadCoupon(couponId) {
 				try {
-					const res = await mockApi.getCoupons()
-					if (res.code === 200) {
-						this.selectedCoupon = res.data.find(c => c.id === couponId)
+					const res = await this.$api.getCoupons()
+					if (res) {
+						this.selectedCoupon = res.find(c => c.id === couponId)
 					}
 				} catch (e) {
 					console.error(e)
@@ -196,15 +195,31 @@
 				
 				uni.showLoading({ title: '支付中...', mask: true })
 				
-				setTimeout(() => {
+				try {
+					const orderData = {
+						orderType: this.orderType,
+						phone: this.phone,
+						remark: this.remark,
+						items: this.cartList,
+						couponId: this.selectedCoupon ? this.selectedCoupon.id : null
+					}
+					
+					const createRes = await this.$api.createOrder(orderData)
+					if (createRes && createRes.id) {
+						const payRes = await this.$api.payOrder(createRes.id, this.payMethod)
+						if (payRes) {
+							uni.hideLoading()
+							uni.setStorageSync('cartList', [])
+							uni.redirectTo({
+								url: `/pages/order/success?pickUpNo=${payRes.pickUpNo}&orderType=${this.orderType}`
+							})
+						}
+					}
+				} catch (e) {
 					uni.hideLoading()
-					
-					const pickUpNo = this.$utils.generatePickUpNo()
-					
-					uni.redirectTo({
-						url: `/pages/order/success?pickUpNo=${pickUpNo}&orderType=${this.orderType}`
-					})
-				}, 1500)
+					console.error(e)
+					uni.showToast({ title: '支付失败，请重试', icon: 'none' })
+				}
 			}
 		}
 	}

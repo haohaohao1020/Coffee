@@ -3,19 +3,22 @@ const BASE_URL = 'http://localhost:8080'
 const handleResponse = (response) => {
 	const { statusCode, data } = response
 	if (statusCode === 200) {
-		if (data.code === 200) {
-			return data.data
-		} else if (data.code === 401) {
-			uni.removeStorageSync('token')
-			uni.showToast({ title: '登录已过期，请重新登录', icon: 'none' })
-			setTimeout(() => {
-				uni.navigateTo({ url: '/pages/mine/login' })
-			}, 1000)
-			return Promise.reject(data)
-		} else {
-			uni.showToast({ title: data.message || '请求失败', icon: 'none' })
-			return Promise.reject(data)
+		if (data && data.code !== undefined) {
+			if (data.code === 200) {
+				return data.data
+			} else if (data.code === 401) {
+				uni.removeStorageSync('token')
+				uni.showToast({ title: '登录已过期，请重新登录', icon: 'none' })
+				setTimeout(() => {
+					uni.navigateTo({ url: '/pages/mine/login' })
+				}, 1000)
+				return Promise.reject(data)
+			} else {
+				uni.showToast({ title: data.message || '请求失败', icon: 'none' })
+				return Promise.reject(data)
+			}
 		}
+		return data
 	} else {
 		uni.showToast({ title: `网络错误(${statusCode})`, icon: 'none' })
 		return Promise.reject(response)

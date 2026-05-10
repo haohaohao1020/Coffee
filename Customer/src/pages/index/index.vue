@@ -96,7 +96,6 @@
 
 <script>
 	import GoodsCard from '@/components/GoodsCard/GoodsCard.vue'
-	import mockApi from '@/mock/mock'
 	
 	export default {
 		components: {
@@ -144,19 +143,19 @@
 			async loadData() {
 				try {
 					const [storeInfo, categories, hotGoods, newGoods, activity] = await Promise.all([
-						mockApi.getStoreInfo(),
-						mockApi.getCategories(),
-						mockApi.getHotGoods(),
-						mockApi.getNewGoods(),
-						mockApi.getActivity()
+						this.$api.getStoreInfo(),
+						this.$api.getCategories(),
+						this.$api.getHotGoods(),
+						this.$api.getNewGoods(),
+						this.$api.getActivity()
 					])
 					
-					if (storeInfo.code === 200) this.storeInfo = storeInfo.data
-					if (categories.code === 200) this.categories = categories.data
-					if (hotGoods.code === 200) this.hotGoods = hotGoods.data
-					if (newGoods.code === 200) this.newGoods = newGoods.data
-					if (activity.code === 200) {
-						this.activity = activity.data
+					this.storeInfo = storeInfo
+					this.categories = categories
+					this.hotGoods = hotGoods
+					this.newGoods = newGoods
+					if (activity) {
+						this.activity = activity
 						const hasShown = uni.getStorageSync('activityShown')
 						if (!hasShown) {
 							this.showActivity = true

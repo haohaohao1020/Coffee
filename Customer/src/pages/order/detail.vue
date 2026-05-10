@@ -96,7 +96,6 @@
 
 <script>
 	import NavBar from '@/components/NavBar/NavBar.vue'
-	import mockApi from '@/mock/mock'
 	
 	export default {
 		components: {
@@ -123,9 +122,9 @@
 		methods: {
 			async loadOrderDetail(id) {
 				try {
-					const res = await mockApi.getOrderDetail(id)
-					if (res.code === 200) {
-						this.order = res.data
+					const res = await this.$api.getOrderDetail(id)
+					if (res) {
+						this.order = res
 						this.setProgressStep()
 					}
 				} catch (e) {

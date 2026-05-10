@@ -68,7 +68,6 @@
 <script>
 	import NavBar from '@/components/NavBar/NavBar.vue'
 	import SpecsSelector from '@/components/SpecsSelector/SpecsSelector.vue'
-	import mockApi from '@/mock/mock'
 	
 	export default {
 		components: {
@@ -114,9 +113,9 @@
 			},
 			async loadGoodsDetail(id) {
 				try {
-					const res = await mockApi.getGoodsDetail(Number(id))
-					if (res.code === 200) {
-						this.goods = res.data
+					const res = await this.$api.getGoodsDetail(Number(id))
+					if (res) {
+						this.goods = res
 						this.currentPrice = this.goods.price
 					}
 				} catch (e) {
