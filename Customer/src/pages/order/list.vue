@@ -132,10 +132,18 @@
 			}
 		},
 		onShow() {
-			this.loadOrders()
+			if (uni.getStorageSync('token')) {
+				this.loadOrders()
+			} else {
+				this.orderList = []
+			}
 		},
 		methods: {
 			async loadOrders() {
+				if (!uni.getStorageSync('token')) {
+					this.orderList = []
+					return
+				}
 				try {
 					const params = {}
 					if (this.currentTab !== 'all') {

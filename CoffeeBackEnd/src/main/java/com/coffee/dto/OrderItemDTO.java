@@ -12,4 +12,14 @@ public class OrderItemDTO {
     private String toppings;
     private BigDecimal price;
     private Integer quantity;
+    
+    private String name;
+    private String image;
+    private String cartIdString;
+    
+    public Long getGoodsId() {
+        if (goodsId != null) return goodsId;
+        if (cartId != null) return cartId;
+        return null;
+    }
 }

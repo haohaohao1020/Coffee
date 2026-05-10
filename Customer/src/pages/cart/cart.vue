@@ -162,13 +162,18 @@
 		},
 		onShow() {
 			this.loadCart()
-			this.loadCoupons()
+			if (uni.getStorageSync('token')) {
+				this.loadCoupons()
+			}
 		},
 		methods: {
 			loadCart() {
 				this.cartList = uni.getStorageSync('cartList') || []
 			},
 			async loadCoupons() {
+				if (!uni.getStorageSync('token')) {
+					return
+				}
 				try {
 					const res = await this.$api.getAvailableCoupons(this.totalAmount)
 					if (res) {

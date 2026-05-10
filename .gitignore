@@ -38,3 +38,30 @@ dist-ssr
 .DS_Store
 .fleet
 .idea
+
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# 前端
+node_modules/
+dist/
+build/
+mp-weixin/
+.hbuilderx/
+package-lock.json
+yarn.lock
+
+# 后端
+target/
+*.class
+*.jar
+*.war
+.gradle/
+build/
