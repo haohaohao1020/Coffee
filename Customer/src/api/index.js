@@ -1,6 +1,6 @@
 import mockApi from '@/mock/mock'
 
-const USE_MOCK = true
+const USE_MOCK = false
 
 const api = {
 	getStoreInfo() {
