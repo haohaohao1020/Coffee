@@ -5,7 +5,7 @@ import com.coffee.dto.LoginDTO;
 import com.coffee.dto.SendCodeDTO;
 import com.coffee.entity.User;
 import com.coffee.service.UserService;
-import jakarta.validation.Valid;
+import javax.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
