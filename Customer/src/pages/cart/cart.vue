@@ -85,7 +85,7 @@
 			<view class="checkout-btn" @click="goCheckout">去结算</view>
 		</view>
 		
-		<up-popup v-model="showCouponPopup" mode="bottom" border-radius="32">
+		<up-popup v-model:show="showCouponPopup" mode="bottom" border-radius="32">
 			<view class="coupon-popup">
 				<view class="popup-header">
 					<text class="popup-title">选择优惠券</text>

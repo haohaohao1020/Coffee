@@ -82,7 +82,7 @@
 			<view class="bottom-space"></view>
 		</scroll-view>
 		
-		<up-popup v-model="showActivity" mode="center" border-radius="24" :closeable="true">
+		<up-popup v-model:show="showActivity" mode="center" border-radius="24" :closeable="true">
 			<view class="activity-popup">
 				<image class="activity-image" :src="activity.image" mode="aspectFill"></image>
 				<view class="activity-content">

@@ -90,7 +90,7 @@
 			<view class="go-checkout" @click="goCart">去结算</view>
 		</view>
 		
-		<up-popup v-model="showSpecsPopup" mode="bottom" border-radius="32">
+		<up-popup v-model:show="showSpecsPopup" mode="bottom" border-radius="32">
 			<view class="specs-popup">
 				<view class="popup-header">
 					<view class="popup-goods-info">
@@ -546,11 +546,15 @@
 							display: flex;
 							align-items: center;
 							justify-content: center;
+							position: relative;
+							z-index: 10;
+							pointer-events: auto;
 							
 							.add-icon {
 								font-size: 36rpx;
 								color: #FFFFFF;
 								line-height: 1;
+								pointer-events: none;
 							}
 						}
 					}
