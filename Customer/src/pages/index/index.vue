@@ -171,7 +171,7 @@
 				uni.navigateTo({ url: '/pages/goods/list' })
 			},
 			goCart() {
-				uni.switchTab({ url: '/pages/cart/cart' })
+				uni.navigateTo({ url: '/pages/cart/cart' })
 			},
 			goCategory(cat) {
 				uni.navigateTo({ url: `/pages/goods/list?categoryId=${cat.id}` })

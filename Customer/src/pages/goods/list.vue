@@ -307,7 +307,7 @@
 				uni.showToast({ title: '已加入购物车', icon: 'success' })
 			},
 			goCart() {
-				uni.switchTab({ url: '/pages/cart/cart' })
+				uni.navigateTo({ url: '/pages/cart/cart' })
 			},
 			loadMore() {
 				console.log('加载更多')

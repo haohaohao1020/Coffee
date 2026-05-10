@@ -130,7 +130,7 @@
 				uni.switchTab({ url: '/pages/index/index' })
 			},
 			goCart() {
-				uni.switchTab({ url: '/pages/cart/cart' })
+				uni.navigateTo({ url: '/pages/cart/cart' })
 			},
 			handleAddCart() {
 				if (this.goods.status === 0) {

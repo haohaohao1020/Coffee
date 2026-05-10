@@ -103,7 +103,10 @@
 			goods: {
 				immediate: true,
 				handler(val) {
-					this.initSelections()
+					if (val && val.id) {
+						this.initSelections()
+						this.$emit('priceChange', this.calculatePrice())
+					}
 				}
 			}
 		},
