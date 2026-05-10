@@ -49,3 +49,7 @@ jwt:
   expiration: 604800000
   header: Authorization
   prefix: Bearer 
+
+logging:
+  level:
+    com.coffee: debug
