@@ -128,21 +128,27 @@ const sidebarWidth = computed(() => appStore.sidebarWidth)
 const userInfo = computed(() => userStore.userInfo)
 
 const menuRoutes = computed(() => {
-  return router.options.routes.filter(r => {
+  const routes = router.options.routes.filter(r => {
     return r.path !== '/login' && 
            r.path !== '/404' && 
-           r.path !== '/' &&
            !r.meta?.hidden
-  }).concat({
-    path: '/dashboard',
-    meta: { title: '数据控制台', icon: 'DataBoard' },
-    children: [{ path: 'dashboard', meta: { title: '数据控制台' } }]
+  })
+  
+  return routes.map(r => {
+    if (r.path === '/') {
+      return {
+        path: '/dashboard',
+        meta: { title: '数据控制台', icon: 'DataBoard' },
+        children: [{ path: '', meta: { title: '数据控制台' } }]
+      }
+    }
+    return r
   })
 })
 
 const activeMenu = computed(() => {
   const path = route.path
-  if (path === '/') return '/dashboard/dashboard'
+  if (path === '/' || path === '/dashboard') return '/dashboard'
   return path
 })
 

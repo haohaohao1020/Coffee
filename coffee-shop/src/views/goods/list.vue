@@ -5,7 +5,7 @@
         <div class="search-item">
           <span>分类：</span>
           <el-select v-model="searchForm.categoryId" placeholder="全部分类" clearable style="width: 150px">
-            <el-option label="全部分类" :value="" />
+            <el-option label="全部分类" value="" />
             <el-option 
               v-for="item in categoryList" 
               :key="item.id" 
