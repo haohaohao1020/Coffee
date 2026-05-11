@@ -407,7 +407,7 @@ const loadTableData = async () => {
       size: pagination.pageSize,
       ...searchForm
     }
-    const data = await getGoodsList(params)
+    const data = await getGoodsList({ params })
     if (Array.isArray(data)) {
       tableData.value = data
       pagination.total = data.length
@@ -492,10 +492,10 @@ const handleCurrentChange = (page) => {
   loadTableData()
 }
 
-const handleSubmit = async () => {
+const handleSubmit = () => {
   if (!formRef.value) return
   
-  await formRef.value.validate((valid) => {
+  formRef.value.validate((valid) => {
     if (!valid) return
     
     submitLoading.value = true
