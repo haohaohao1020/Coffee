@@ -29,6 +29,7 @@ public class AdminOrderController {
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "10") Integer size,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String orderType,
             @RequestParam(required = false) String orderNo,
             @RequestParam(required = false) String phone,
             @RequestParam(required = false) LocalDateTime startTime,
@@ -38,6 +39,9 @@ public class AdminOrderController {
         
         if (status != null && !status.isEmpty()) {
             wrapper.eq(Order::getStatus, status);
+        }
+        if (orderType != null && !orderType.isEmpty()) {
+            wrapper.eq(Order::getOrderType, orderType);
         }
         if (orderNo != null && !orderNo.isEmpty()) {
             wrapper.like(Order::getOrderNo, orderNo);

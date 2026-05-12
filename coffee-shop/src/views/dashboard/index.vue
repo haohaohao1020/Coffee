@@ -275,11 +275,101 @@ const initSalesChart = async () => {
   let orders = [0, 0, 0, 0, 0, 0, 0]
   
   try {
-    const data = await getSalesTrend({ period: trendType.value })
-    if (data && Array.isArray(data)) {
-      dates = data.map(item => item.date || item.day || '')
-      sales = data.map(item => item.amount || item.sales || 0)
-      orders = data.map(item => item.orderCount || item.orders || 0)
+    const result = await getSalesTrend({ period: trendType.value })
+    if (result) {
+      let list = []
+      if (result.data && Array.isArray(result.data)) {
+        list = result.data
+      } else if (result.revenueTrend && Array.isArray(result.revenueTrend)) {
+        list = result.revenueTrend
+        sales = list.map(item => item.value || item.revenue || 0)
+        orders = result.orderTrend?.map(item => item.value || item.orders || 0) || []
+        dates = result.dates || []
+        const option = {
+          tooltip: {
+            trigger: 'axis',
+            axisPointer: {
+              type: 'cross',
+              crossStyle: {
+                color: '#999'
+              }
+            }
+          },
+          legend: {
+            data: ['销售额', '订单数'],
+            top: 0
+          },
+          grid: {
+            left: '3%',
+            right: '4%',
+            bottom: '3%',
+            containLabel: true,
+            top: 50
+          },
+          xAxis: [
+            {
+              type: 'category',
+              data: dates,
+              axisPointer: {
+                type: 'shadow'
+              }
+            }
+          ],
+          yAxis: [
+            {
+              type: 'value',
+              name: '销售额',
+              min: 0,
+              axisLabel: {
+                formatter: '{value}'
+              }
+            },
+            {
+              type: 'value',
+              name: '订单数',
+              min: 0
+            }
+          ],
+          series: [
+            {
+              name: '销售额',
+              type: 'bar',
+              data: sales,
+              itemStyle: {
+                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                  { offset: 0, color: '#83bff6' },
+                  { offset: 0.5, color: '#188df0' },
+                  { offset: 1, color: '#188df0' }
+                ])
+              }
+            },
+            {
+              name: '订单数',
+              type: 'line',
+              yAxisIndex: 1,
+              data: orders,
+              smooth: true,
+              itemStyle: {
+                color: '#ff6b6b'
+              }
+            }
+          ]
+        }
+        
+        salesChart.setOption(option, true)
+        return
+      } else if (Array.isArray(result)) {
+        list = result
+      }
+      
+      if (list.length > 0) {
+        dates = list.map(item => {
+          const d = item.date || item.day || ''
+          return d.length > 5 ? d.substring(5) : d
+        })
+        sales = list.map(item => item.amount || item.sales || item.revenue || 0)
+        orders = list.map(item => item.orderCount || item.orders || 0)
+      }
     }
   } catch (error) {
     console.error('获取销售趋势失败:', error)

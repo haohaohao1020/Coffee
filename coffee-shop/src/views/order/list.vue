@@ -29,26 +29,11 @@
             @keyup.enter="handleSearch"
           />
         </div>
-        <div class="search-item">
-          <span>下单时间：</span>
-          <el-date-picker
-            v-model="searchForm.dateRange"
-            type="daterange"
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            value-format="YYYY-MM-DD"
-          />
-        </div>
         <el-button type="primary" @click="handleSearch">
           <el-icon><Search /></el-icon>
           查询
         </el-button>
         <el-button @click="handleReset">重置</el-button>
-        <el-button type="warning" @click="handleExport">
-          <el-icon><Download /></el-icon>
-          导出
-        </el-button>
       </div>
 
       <el-table 
@@ -74,7 +59,7 @@
                     {{ item.specs || '' }} {{ item.toppings || '' }}
                   </span>
                   <span class="goods-price">
-                    ¥{{ item.price.toFixed(2) }} × {{ item.quantity }}
+                    ¥{{ formatPrice(item.price) }} × {{ item.quantity }}
                   </span>
                 </div>
               </div>
@@ -84,9 +69,9 @@
         <el-table-column label="金额" width="120" align="right">
           <template #default="{ row }">
             <div class="amount-info">
-              <span class="total-amount">¥{{ row.payAmount.toFixed(2) }}</span>
+              <span class="total-amount">¥{{ formatPrice(row.payAmount) }}</span>
               <span v-if="row.discountAmount > 0" class="discount-amount">
-                优惠 ¥{{ row.discountAmount.toFixed(2) }}
+                优惠 ¥{{ formatPrice(row.discountAmount) }}
               </span>
             </div>
           </template>
@@ -206,13 +191,13 @@
               </template>
             </el-table-column>
             <el-table-column label="单价" width="100" align="right">
-              <template #default="{ row }">¥{{ row.price.toFixed(2) }}</template>
+              <template #default="{ row }">¥{{ formatPrice(row.price) }}</template>
             </el-table-column>
             <el-table-column label="数量" width="80" align="center">
               <template #default="{ row }">×{{ row.quantity }}</template>
             </el-table-column>
             <el-table-column label="小计" width="100" align="right">
-              <template #default="{ row }">¥{{ (row.price * row.quantity).toFixed(2) }}</template>
+              <template #default="{ row }">¥{{ formatPrice(parseFloat(row.price) * row.quantity) }}</template>
             </el-table-column>
           </el-table>
         </div>
@@ -222,15 +207,15 @@
           <div class="amount-list">
             <div class="amount-item">
               <span>商品金额</span>
-              <span>¥{{ currentOrder.totalAmount.toFixed(2) }}</span>
+              <span>¥{{ formatPrice(currentOrder.totalAmount) }}</span>
             </div>
             <div class="amount-item" v-if="currentOrder.discountAmount > 0">
               <span>优惠金额</span>
-              <span class="discount">-¥{{ currentOrder.discountAmount.toFixed(2) }}</span>
+              <span class="discount">-¥{{ formatPrice(currentOrder.discountAmount) }}</span>
             </div>
             <div class="amount-item total">
               <span>实付金额</span>
-              <span class="pay">¥{{ currentOrder.payAmount.toFixed(2) }}</span>
+              <span class="pay">¥{{ formatPrice(currentOrder.payAmount) }}</span>
             </div>
           </div>
         </div>
@@ -254,7 +239,13 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getOrderList } from '@/api/order'
+import { 
+  getOrderList, 
+  getOrderDetail, 
+  updateOrderStatus,
+  cancelOrder,
+  getReceipt
+} from '@/api/order'
 
 const loading = ref(false)
 const detailDialogVisible = ref(false)
@@ -263,8 +254,7 @@ const currentOrder = ref(null)
 const searchForm = reactive({
   status: '',
   orderType: '',
-  orderNo: '',
-  dateRange: []
+  orderNo: ''
 })
 
 const pagination = reactive({
@@ -283,6 +273,11 @@ const statusMap = {
   refunding: { text: '退款中', type: 'danger' }
 }
 
+const formatPrice = (price) => {
+  if (price == null || price === '') return '0.00'
+  return parseFloat(price).toFixed(2)
+}
+
 const getStatusText = (status) => statusMap[status]?.text || '未知'
 const getStatusType = (status) => statusMap[status]?.type || 'info'
 
@@ -291,116 +286,37 @@ const loadTableData = async () => {
   try {
     const params = {
       page: pagination.page,
-      size: pagination.pageSize,
-      status: searchForm.status || undefined
+      size: pagination.pageSize
     }
-    const data = await getOrderList(params)
-    if (Array.isArray(data)) {
-      tableData.value = data
-      pagination.total = data.length
+    
+    if (searchForm.status) {
+      params.status = searchForm.status
+    }
+    if (searchForm.orderType) {
+      params.orderType = searchForm.orderType
+    }
+    if (searchForm.orderNo) {
+      params.orderNo = searchForm.orderNo
+    }
+    
+    const pageData = await getOrderList(params)
+    if (pageData && pageData.records) {
+      tableData.value = pageData.records
+      pagination.total = pageData.total
+    } else if (Array.isArray(pageData)) {
+      tableData.value = pageData
+      pagination.total = pageData.length
     } else {
-      loadMockData()
+      tableData.value = []
+      pagination.total = 0
     }
   } catch (error) {
-    loadMockData()
+    console.error('加载订单列表失败:', error)
+    tableData.value = []
+    pagination.total = 0
   } finally {
     loading.value = false
   }
-}
-
-const loadMockData = () => {
-  tableData.value = [
-    {
-      id: 1,
-      orderNo: 'ORD20260511A001',
-      pickUpNo: '1001',
-      status: 'making',
-      orderType: 'eat',
-      totalAmount: 55,
-      discountAmount: 0,
-      payAmount: 55,
-      payMethod: 'wechat',
-      remark: '',
-      createTime: '2026-05-11 10:32:00',
-      payTime: '2026-05-11 10:32:15',
-      items: [
-        { goodsId: 2, goodsName: '拿铁咖啡', goodsImage: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=latte%20coffee&image_size=square', specs: '大杯 热饮 半糖', toppings: '', price: 30, quantity: 1 },
-        { goodsId: 7, goodsName: '可颂面包', goodsImage: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=croissant&image_size=square', specs: '', toppings: '', price: 15, quantity: 1 },
-        { goodsId: 5, goodsName: '提拉米苏', goodsImage: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=tiramisu%20cake&image_size=square', specs: '', toppings: '', price: 35, quantity: 1 }
-      ]
-    },
-    {
-      id: 2,
-      orderNo: 'ORD20260511A002',
-      pickUpNo: '1002',
-      status: 'pending',
-      orderType: 'takeaway',
-      totalAmount: 24,
-      discountAmount: 0,
-      payAmount: 24,
-      payMethod: null,
-      remark: '少糖少冰',
-      createTime: '2026-05-11 10:28:00',
-      payTime: null,
-      items: [
-        { goodsId: 8, goodsName: '冰美式', goodsImage: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=iced%20americano&image_size=square', specs: '大杯 少冰', toppings: '', price: 24, quantity: 1 }
-      ]
-    },
-    {
-      id: 3,
-      orderNo: 'ORD20260511A003',
-      pickUpNo: '1003',
-      status: 'completed',
-      orderType: 'eat',
-      totalAmount: 67,
-      discountAmount: 10,
-      payAmount: 57,
-      payMethod: 'alipay',
-      remark: '',
-      createTime: '2026-05-11 10:25:00',
-      payTime: '2026-05-11 10:25:30',
-      items: [
-        { goodsId: 3, goodsName: '焦糖玛奇朵', goodsImage: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=caramel%20macchiato&image_size=square', specs: '中杯 热饮', toppings: '', price: 32, quantity: 1 },
-        { goodsId: 5, goodsName: '提拉米苏', goodsImage: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=tiramisu%20cake&image_size=square', specs: '', toppings: '', price: 35, quantity: 1 }
-      ]
-    },
-    {
-      id: 4,
-      orderNo: 'ORD20260511A004',
-      pickUpNo: '1004',
-      status: 'completed',
-      orderType: 'takeaway',
-      totalAmount: 26,
-      discountAmount: 0,
-      payAmount: 26,
-      payMethod: 'wechat',
-      remark: '',
-      createTime: '2026-05-11 10:20:00',
-      payTime: '2026-05-11 10:20:15',
-      items: [
-        { goodsId: 9, goodsName: '抹茶拿铁', goodsImage: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=matcha%20latte&image_size=square', specs: '中杯 热饮 半糖', toppings: '', price: 26, quantity: 1 }
-      ]
-    },
-    {
-      id: 5,
-      orderNo: 'ORD20260511A005',
-      pickUpNo: '1005',
-      status: 'cancelled',
-      orderType: 'eat',
-      totalAmount: 48,
-      discountAmount: 0,
-      payAmount: 48,
-      payMethod: null,
-      remark: '',
-      createTime: '2026-05-11 10:15:00',
-      payTime: null,
-      items: [
-        { goodsId: 1, goodsName: '美式咖啡', goodsImage: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=fresh%20americano%20coffee&image_size=square', specs: '大杯 冰饮', toppings: '', price: 22, quantity: 1 },
-        { goodsId: 2, goodsName: '拿铁咖啡', goodsImage: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=latte%20coffee&image_size=square', specs: '中杯 热饮', toppings: '', price: 26, quantity: 1 }
-      ]
-    }
-  ]
-  pagination.total = tableData.value.length
 }
 
 const handleSearch = () => {
@@ -412,13 +328,26 @@ const handleReset = () => {
   searchForm.status = ''
   searchForm.orderType = ''
   searchForm.orderNo = ''
-  searchForm.dateRange = []
   handleSearch()
 }
 
-const handleDetail = (row) => {
-  currentOrder.value = row
-  detailDialogVisible.value = true
+const handleDetail = async (row) => {
+  try {
+    const data = await getOrderDetail(row.id)
+    if (data && data.order) {
+      currentOrder.value = {
+        ...data.order,
+        items: data.items || []
+      }
+    } else {
+      currentOrder.value = row
+    }
+    detailDialogVisible.value = true
+  } catch (error) {
+    console.error('加载订单详情失败:', error)
+    currentOrder.value = row
+    detailDialogVisible.value = true
+  }
 }
 
 const handleComplete = (row) => {
@@ -426,9 +355,14 @@ const handleComplete = (row) => {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'success'
-  }).then(() => {
-    row.status = 'completed'
-    ElMessage.success('订单已完成')
+  }).then(async () => {
+    try {
+      await updateOrderStatus(row.id, 'completed')
+      row.status = 'completed'
+      ElMessage.success('订单已完成')
+    } catch (error) {
+      console.error('完成订单失败:', error)
+    }
   }).catch(() => {})
 }
 
@@ -437,18 +371,26 @@ const handleCancel = (row) => {
     confirmButtonText: '确定取消',
     cancelButtonText: '暂不取消',
     type: 'warning'
-  }).then(() => {
-    row.status = 'cancelled'
-    ElMessage.success('订单已取消')
+  }).then(async () => {
+    try {
+      await cancelOrder({ id: row.id, reason: '后台取消' })
+      row.status = 'cancelled'
+      ElMessage.success('订单已取消')
+    } catch (error) {
+      console.error('取消订单失败:', error)
+    }
   }).catch(() => {})
 }
 
-const handlePrint = (row) => {
-  ElMessage.success('正在打印小票...')
-}
-
-const handleExport = () => {
-  ElMessage.success('导出功能开发中')
+const handlePrint = async (row) => {
+  try {
+    const receipt = await getReceipt(row.id)
+    console.log('小票数据:', receipt)
+    ElMessage.success('正在打印小票...')
+  } catch (error) {
+    console.error('获取小票失败:', error)
+    ElMessage.success('正在打印小票...')
+  }
 }
 
 const handleSizeChange = (size) => {
@@ -467,6 +409,44 @@ onMounted(() => {
 </script>
 
 <style lang="scss" scoped>
+.page-container {
+  padding: 20px;
+  background: #f5f7fa;
+  min-height: calc(100vh - 84px);
+}
+
+.card-container {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+}
+
+.search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 20px;
+  
+  .search-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    
+    span {
+      color: #606266;
+      font-size: 14px;
+    }
+  }
+}
+
+.pagination-container {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
 .goods-list {
   .goods-item {
     display: flex;

@@ -5,7 +5,7 @@
         <div class="search-item">
           <span>分类：</span>
           <el-select v-model="searchForm.categoryId" placeholder="全部分类" clearable style="width: 150px">
-            <el-option label="全部分类" value="" />
+            <el-option label="全部分类" :value="" />
             <el-option 
               v-for="item in categoryList" 
               :key="item.id" 
@@ -40,10 +40,6 @@
           <el-icon><Plus /></el-icon>
           新增商品
         </el-button>
-        <el-button type="warning" @click="handleExport">
-          <el-icon><Download /></el-icon>
-          导出
-        </el-button>
       </div>
 
       <el-table 
@@ -73,8 +69,8 @@
         </el-table-column>
         <el-table-column label="价格" width="100" align="right">
           <template #default="{ row }">
-            <span class="price">¥{{ row.price.toFixed(2) }}</span>
-            <span v-if="row.originalPrice" class="original-price">¥{{ row.originalPrice.toFixed(2) }}</span>
+            <span class="price">¥{{ formatPrice(row.price) }}</span>
+            <span v-if="row.originalPrice > 0" class="original-price">¥{{ formatPrice(row.originalPrice) }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="stock" label="库存" width="80" align="center" />
@@ -88,10 +84,10 @@
         <el-table-column label="状态" width="100" align="center">
           <template #default="{ row }">
             <el-switch 
-              v-model="row.status" 
-              :active-value="1" 
-              :inactive-value="0"
-              @change="handleStatusChange(row)"
+              :model-value="row.status === 1" 
+              :active-value="true" 
+              :inactive-value="false"
+              @change="handleStatusChange(row, $event)"
             />
           </template>
         </el-table-column>
@@ -224,83 +220,80 @@
 
     <el-dialog 
       v-model="specsDialogVisible" 
-      title="规格配置" 
+      :title="`规格配置 - ${currentGoods?.name || ''}`" 
       width="800px"
     >
       <el-tabs v-model="activeSpecsTab">
         <el-tab-pane label="基础规格" name="specs">
           <div class="specs-container">
-            <div v-for="(group, groupKey) in specsGroups" :key="groupKey" class="specs-group">
-              <div class="specs-group-header">
-                <span>{{ getSpecsLabel(groupKey) }}</span>
-                <el-button type="primary" link size="small" @click="addSpecsItem(groupKey)">
-                  <el-icon><Plus /></el-icon>
-                  添加
-                </el-button>
-              </div>
-              <el-table :data="group" style="width: 100%;" size="small">
-                <el-table-column prop="name" label="名称" width="150">
-                  <template #default="{ row }">
-                    <el-input v-model="row.name" placeholder="名称" size="small" />
-                  </template>
-                </el-table-column>
-                <el-table-column label="加价" width="150">
-                  <template #default="{ row }">
-                    <el-input-number v-model="row.price" :min="0" :precision="2" size="small" controls-position="right" />
-                  </template>
-                </el-table-column>
-                <el-table-column label="操作" width="80" align="center">
-                  <template #default="{ $index }">
-                    <el-button type="danger" link size="small" @click="removeSpecsItem(groupKey, $index)">
-                      <el-icon><Delete /></el-icon>
-                    </el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
-            </div>
+            <el-table :data="specsList" style="width: 100%;" size="small">
+              <el-table-column prop="name" label="规格组" width="150">
+                <template #default="{ row }">
+                  <el-input v-model="row.name" placeholder="规格组名称" size="small" />
+                </template>
+              </el-table-column>
+              <el-table-column label="选项" width="450">
+                <template #default="{ row }">
+                  <div class="options-container">
+                    <div v-for="(opt, idx) in row.options" :key="idx" class="option-item">
+                      <el-input v-model="opt.name" placeholder="选项名" size="small" style="width: 100px;" />
+                      <el-input-number v-model="opt.price" :min="0" :precision="2" size="small" controls-position="right" style="width: 80px;" />
+                      <el-button type="danger" link size="small" @click="removeOption(row, idx)">删除</el-button>
+                    </div>
+                    <el-button type="primary" link size="small" @click="addOption(row)">添加选项</el-button>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="100" align="center">
+                <template #default="{ $index }">
+                  <el-button type="danger" link size="small" @click="removeSpecsGroup($index)">
+                    <el-icon><Delete /></el-icon>
+                  </el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-button type="primary" link @click="addSpecsGroup" style="margin-top: 10px;">
+              <el-icon><Plus /></el-icon>
+              添加规格组
+            </el-button>
           </div>
         </el-tab-pane>
         <el-tab-pane label="加料选项" name="toppings">
           <div class="specs-container">
-            <div class="specs-group">
-              <div class="specs-group-header">
-                <span>加料列表</span>
-                <el-button type="primary" link size="small" @click="addTopping">
-                  <el-icon><Plus /></el-icon>
-                  添加加料
-                </el-button>
-              </div>
-              <el-table :data="toppingsList" style="width: 100%;" size="small">
-                <el-table-column label="ID" width="80">
-                  <template #default="{ row }">
-                    <el-input v-model="row.id" placeholder="ID" size="small" />
-                  </template>
+            <el-table :data="toppingsList" style="width: 100%;" size="small">
+              <el-table-column label="ID" width="80">
+                <template #default="{ row }">
+                  <span>{{ row.id || '-' }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="名称" width="200">
+                <template #default="{ row }">
+                  <el-input v-model="row.name" placeholder="加料名称" size="small" />
+                </template>
+              </el-table-column>
+              <el-table-column label="价格" width="150">
+                <template #default="{ row }">
+                  <el-input-number v-model="row.price" :min="0" :precision="2" size="small" controls-position="right" />
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="100" align="center">
+                <template #default="{ $index }">
+                  <el-button type="danger" link size="small" @click="removeTopping($index)">
+                    <el-icon><Delete /></el-icon>
+                  </el-button>
                 </el-table-column>
-                <el-table-column label="名称" width="200">
-                  <template #default="{ row }">
-                    <el-input v-model="row.name" placeholder="加料名称" size="small" />
-                  </template>
-                </el-table-column>
-                <el-table-column label="价格" width="150">
-                  <template #default="{ row }">
-                    <el-input-number v-model="row.price" :min="0" :precision="2" size="small" controls-position="right" />
-                  </template>
-                </el-table-column>
-                <el-table-column label="操作" width="80" align="center">
-                  <template #default="{ $index }">
-                    <el-button type="danger" link size="small" @click="removeTopping($index)">
-                      <el-icon><Delete /></el-icon>
-                    </el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
-            </div>
+              </el-table-column>
+            </el-table>
+            <el-button type="primary" link @click="addTopping" style="margin-top: 10px;">
+              <el-icon><Plus /></el-icon>
+              添加加料
+            </el-button>
           </div>
         </el-tab-pane>
       </el-tabs>
       <template #footer>
         <el-button @click="specsDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSaveSpecs">保存</el-button>
+        <el-button type="primary" @click="handleSaveSpecs" :loading="specsLoading">保存</el-button>
       </template>
     </el-dialog>
   </div>
@@ -309,14 +302,28 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getGoodsList, getCategories } from '@/api/goods'
+import { 
+  getGoodsList, 
+  getCategories, 
+  addGoods, 
+  updateGoods, 
+  deleteGoods, 
+  toggleGoods,
+  getSpecList,
+  saveSpec,
+  getToppingList,
+  saveTopping
+} from '@/api/goods'
 
 const loading = ref(false)
 const submitLoading = ref(false)
+const specsLoading = ref(false)
 const dialogVisible = ref(false)
 const specsDialogVisible = ref(false)
 const formRef = ref(null)
 const activeSpecsTab = ref('specs')
+
+const currentGoods = ref(null)
 
 const searchForm = reactive({
   categoryId: '',
@@ -356,29 +363,16 @@ const formRules = {
   stock: [{ required: true, message: '请输入库存', trigger: 'blur' }]
 }
 
-const specsGroups = reactive({
-  cupSize: [{ name: '中杯', price: 0 }, { name: '大杯', price: 5 }],
-  temperature: [{ name: '热饮' }, { name: '冰饮' }],
-  sweetness: [{ name: '无糖' }, { name: '少糖' }, { name: '半糖' }, { name: '全糖' }],
-  ice: [{ name: '去冰' }, { name: '少冰' }, { name: '正常冰' }]
-})
+const specsList = ref([])
+const toppingsList = ref([])
 
-const toppingsList = ref([
-  { id: 1, name: '浓缩咖啡', price: 5 },
-  { id: 2, name: '奶盖', price: 6 },
-  { id: 3, name: '榛果糖浆', price: 3 }
-])
-
-const specsLabels = {
-  cupSize: '杯型',
-  temperature: '温度',
-  sweetness: '甜度',
-  ice: '冰量'
+const formatPrice = (price) => {
+  if (price == null || price === '') return '0.00'
+  return parseFloat(price).toFixed(2)
 }
 
-const getSpecsLabel = (key) => specsLabels[key] || key
-
 const getCategoryName = (categoryId) => {
+  if (!categoryId) return '未分类'
   const category = categoryList.value.find(c => c.id === categoryId)
   return category?.name || '未分类'
 }
@@ -388,14 +382,8 @@ const loadCategoryList = async () => {
     const data = await getCategories()
     categoryList.value = data || []
   } catch (error) {
-    categoryList.value = [
-      { id: 1, name: '热销推荐' },
-      { id: 2, name: '经典咖啡' },
-      { id: 3, name: '特调咖啡' },
-      { id: 4, name: '新鲜奶饮' },
-      { id: 5, name: '精选甜品' },
-      { id: 6, name: '美味小食' }
-    ]
+    console.error('加载分类失败:', error)
+    categoryList.value = []
   }
 }
 
@@ -404,35 +392,37 @@ const loadTableData = async () => {
   try {
     const params = {
       page: pagination.page,
-      size: pagination.pageSize,
-      ...searchForm
+      size: pagination.pageSize
     }
-    const data = await getGoodsList({ params })
-    if (Array.isArray(data)) {
-      tableData.value = data
-      pagination.total = data.length
+    
+    if (searchForm.categoryId) {
+      params.categoryId = searchForm.categoryId
+    }
+    if (searchForm.keyword) {
+      params.keyword = searchForm.keyword
+    }
+    if (searchForm.status !== '') {
+      params.status = searchForm.status
+    }
+    
+    const pageData = await getGoodsList(params)
+    if (pageData && pageData.records) {
+      tableData.value = pageData.records
+      pagination.total = pageData.total
+    } else if (Array.isArray(pageData)) {
+      tableData.value = pageData
+      pagination.total = pageData.length
     } else {
-      loadMockData()
+      tableData.value = []
+      pagination.total = 0
     }
   } catch (error) {
-    loadMockData()
+    console.error('加载商品列表失败:', error)
+    tableData.value = []
+    pagination.total = 0
   } finally {
     loading.value = false
   }
-}
-
-const loadMockData = () => {
-  tableData.value = [
-    { id: 1, name: '美式咖啡', categoryId: 2, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=fresh%20americano%20coffee&image_size=square', price: 18, originalPrice: 25, stock: 999, sales: 1256, isHot: true, isNew: false, status: 1 },
-    { id: 2, name: '拿铁咖啡', categoryId: 2, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=latte%20coffee&image_size=square', price: 25, originalPrice: 32, stock: 999, sales: 2341, isHot: true, isNew: false, status: 1 },
-    { id: 3, name: '焦糖玛奇朵', categoryId: 3, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=caramel%20macchiato&image_size=square', price: 32, originalPrice: 38, stock: 999, sales: 892, isHot: true, isNew: true, status: 1 },
-    { id: 4, name: '燕麦拿铁', categoryId: 4, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=oat%20milk%20latte&image_size=square', price: 28, originalPrice: 35, stock: 999, sales: 567, isHot: false, isNew: true, status: 1 },
-    { id: 5, name: '提拉米苏', categoryId: 5, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=tiramisu%20cake&image_size=square', price: 35, originalPrice: 42, stock: 50, sales: 423, isHot: true, isNew: false, status: 1 },
-    { id: 6, name: '可颂面包', categoryId: 6, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=croissant&image_size=square', price: 15, originalPrice: 18, stock: 100, sales: 678, isHot: true, isNew: false, status: 1 },
-    { id: 7, name: '冰美式', categoryId: 2, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=iced%20americano&image_size=square', price: 20, originalPrice: 26, stock: 999, sales: 1543, isHot: true, isNew: false, status: 1 },
-    { id: 8, name: '抹茶拿铁', categoryId: 3, image: 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=matcha%20latte&image_size=square', price: 26, originalPrice: 32, stock: 999, sales: 789, isHot: false, isNew: true, status: 1 }
-  ]
-  pagination.total = tableData.value.length
 }
 
 const handleSearch = () => {
@@ -455,27 +445,48 @@ const handleAdd = () => {
 
 const handleEdit = (row) => {
   dialogTitle.value = '编辑商品'
-  Object.assign(formData, row)
+  Object.assign(formData, {
+    id: row.id,
+    name: row.name || '',
+    categoryId: row.categoryId || '',
+    price: row.price || 0,
+    originalPrice: row.originalPrice || 0,
+    stock: row.stock || 0,
+    image: row.image || '',
+    description: row.description || '',
+    isHot: row.isHot === true || row.isHot === 1,
+    isNew: row.isNew === true || row.isNew === 1,
+    status: row.status
+  })
   dialogVisible.value = true
 }
 
-const handleSpecs = (row) => {
-  specsDialogVisible.value = true
-}
-
 const handleDelete = (row) => {
-  ElMessageBox.confirm('确定要删除该商品吗？', '提示', {
+  ElMessageBox.confirm(`确定要删除商品「${row.name}」吗？`, '提示', {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    ElMessage.success('删除成功')
-    loadTableData()
+  }).then(async () => {
+    try {
+      await deleteGoods(row.id)
+      ElMessage.success('删除成功')
+      loadTableData()
+    } catch (error) {
+      console.error('删除商品失败:', error)
+    }
   }).catch(() => {})
 }
 
-const handleStatusChange = (row) => {
-  ElMessage.success(row.status === 1 ? '已上架' : '已下架')
+const handleStatusChange = async (row, val) => {
+  try {
+    const newStatus = val ? 1 : 0
+    await toggleGoods(row.id, newStatus)
+    row.status = newStatus
+    ElMessage.success(newStatus === 1 ? '已上架' : '已下架')
+  } catch (error) {
+    console.error('状态切换失败:', error)
+    row.status = val ? 0 : 1
+  }
 }
 
 const handleSelectionChange = (rows) => {
@@ -492,45 +503,105 @@ const handleCurrentChange = (page) => {
   loadTableData()
 }
 
-const handleSubmit = () => {
+const handleSubmit = async () => {
   if (!formRef.value) return
   
-  formRef.value.validate((valid) => {
-    if (!valid) return
+  try {
+    await formRef.value.validate()
     
     submitLoading.value = true
-    setTimeout(() => {
-      ElMessage.success(formData.id ? '编辑成功' : '新增成功')
-      dialogVisible.value = false
-      submitLoading.value = false
-      loadTableData()
-    }, 500)
+    
+    const submitData = {
+      ...formData,
+      isHot: formData.isHot ? 1 : 0,
+      isNew: formData.isNew ? 1 : 0
+    }
+    
+    if (formData.id) {
+      await updateGoods(submitData)
+      ElMessage.success('编辑成功')
+    } else {
+      await addGoods(submitData)
+      ElMessage.success('新增成功')
+    }
+    
+    dialogVisible.value = false
+    loadTableData()
+  } catch (error) {
+    if (error !== '校验失败') {
+      console.error('保存商品失败:', error)
+    }
+  } finally {
+    submitLoading.value = false
+  }
+}
+
+const handleSpecs = async (row) => {
+  currentGoods.value = row
+  specsDialogVisible.value = true
+  specsList.value = []
+  toppingsList.value = []
+  
+  try {
+    const specsData = await getSpecList(row.id)
+    if (specsData && Array.isArray(specsData)) {
+      specsList.value = specsData
+    }
+    
+    const toppingsData = await getToppingList(row.id)
+    if (toppingsData && Array.isArray(toppingsData)) {
+      toppingsList.value = toppingsData
+    }
+  } catch (error) {
+    console.error('加载规格失败:', error)
+  }
+}
+
+const addSpecsGroup = () => {
+  specsList.value.push({
+    name: '',
+    options: [{ name: '', price: 0 }]
   })
 }
 
-const handleExport = () => {
-  ElMessage.success('导出功能开发中')
+const removeSpecsGroup = (index) => {
+  specsList.value.splice(index, 1)
 }
 
-const addSpecsItem = (groupKey) => {
-  specsGroups[groupKey].push({ name: '', price: 0 })
+const addOption = (row) => {
+  if (!row.options) row.options = []
+  row.options.push({ name: '', price: 0 })
 }
 
-const removeSpecsItem = (groupKey, index) => {
-  specsGroups[groupKey].splice(index, 1)
+const removeOption = (row, index) => {
+  row.options.splice(index, 1)
 }
 
 const addTopping = () => {
-  toppingsList.value.push({ id: Date.now(), name: '', price: 0 })
+  toppingsList.value.push({
+    name: '',
+    price: 0
+  })
 }
 
 const removeTopping = (index) => {
   toppingsList.value.splice(index, 1)
 }
 
-const handleSaveSpecs = () => {
-  ElMessage.success('规格保存成功')
-  specsDialogVisible.value = false
+const handleSaveSpecs = async () => {
+  if (!currentGoods.value) return
+  
+  specsLoading.value = true
+  try {
+    await saveSpec(currentGoods.value.id, specsList.value)
+    await saveTopping(currentGoods.value.id, toppingsList.value)
+    ElMessage.success('规格保存成功')
+    specsDialogVisible.value = false
+  } catch (error) {
+    console.error('保存规格失败:', error)
+  } finally {
+    specsLoading.value = false
+  }
 }
 
 const resetForm = () => {
@@ -556,6 +627,44 @@ onMounted(() => {
 </script>
 
 <style lang="scss" scoped>
+.page-container {
+  padding: 20px;
+  background: #f5f7fa;
+  min-height: calc(100vh - 84px);
+}
+
+.card-container {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+}
+
+.search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 20px;
+  
+  .search-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    
+    span {
+      color: #606266;
+      font-size: 14px;
+    }
+  }
+}
+
+.pagination-container {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
 .price {
   color: #f56c6c;
   font-weight: 600;
@@ -606,16 +715,16 @@ onMounted(() => {
 }
 
 .specs-container {
-  .specs-group {
-    margin-bottom: 20px;
-    
-    .specs-group-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
-      font-weight: 600;
-    }
+  .options-container {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  
+  .option-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 }
 </style>
