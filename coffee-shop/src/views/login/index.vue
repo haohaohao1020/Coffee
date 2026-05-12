@@ -90,7 +90,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/store/modules/user'
-import { login } from '@/api/user'
+import { login, getUserInfo, getMenus } from '@/api/user'
 
 const router = useRouter()
 const route = useRoute()
@@ -102,10 +102,10 @@ const showCode = ref(false)
 const countdown = ref(0)
 
 const loginForm = reactive({
-  username: '',
-  password: '',
+  username: 'admin',
+  password: '123456',
   code: '',
-  rememberMe: false
+  rememberMe: true
 })
 
 const loginRules = {
@@ -142,17 +142,21 @@ const handleLogin = async () => {
     loading.value = true
     
     try {
-      const mockToken = 'admin_token_' + Date.now()
-      const mockUserInfo = {
-        id: 1,
+      const loginResult = await login({
         username: loginForm.username,
-        nickname: '管理员',
-        avatar: '',
-        role: 'admin',
-        permissions: ['*']
-      }
+        password: loginForm.password
+      })
       
-      userStore.login(mockToken, mockUserInfo)
+      const token = loginResult.token
+      const userInfo = loginResult.userInfo
+      
+      userStore.login(token, userInfo)
+      
+      if (loginForm.rememberMe) {
+        localStorage.setItem('remember_username', loginForm.username)
+      } else {
+        localStorage.removeItem('remember_username')
+      }
       
       ElMessage.success('登录成功')
       
@@ -160,6 +164,7 @@ const handleLogin = async () => {
       router.push(redirect)
     } catch (error) {
       console.error('登录失败:', error)
+      ElMessage.error(error.message || '登录失败，请检查用户名和密码')
     } finally {
       loading.value = false
     }

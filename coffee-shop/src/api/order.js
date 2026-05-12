@@ -1,11 +1,11 @@
 import http from '@/utils/request'
 
 export function getOrderList(params) {
-  return http.get('/order/list', params)
+  return http.get('/admin/order/list', { params })
 }
 
 export function getOrderDetail(id) {
-  return http.get(`/order/detail/${id}`)
+  return http.get(`/admin/order/detail/${id}`)
 }
 
 export function createOrder(data) {
@@ -13,7 +13,7 @@ export function createOrder(data) {
 }
 
 export function cancelOrder(data) {
-  return http.post('/order/cancel', data)
+  return http.post(`/admin/order/cancel?id=${data.id}&reason=${data.reason || ''}`)
 }
 
 export function payOrder(data) {
@@ -21,7 +21,19 @@ export function payOrder(data) {
 }
 
 export function applyRefund(data) {
-  return http.post('/order/refund', data)
+  return http.post(`/admin/order/refund?id=${data.id}&reason=${data.reason || ''}`)
+}
+
+export function updateOrderStatus(id, status) {
+  return http.post(`/admin/order/updateStatus?id=${id}&status=${status}`)
+}
+
+export function getOrderStatistics(params) {
+  return http.get('/admin/order/statistics', { params })
+}
+
+export function getReceipt(id) {
+  return http.get(`/admin/order/receipt/${id}`)
 }
 
 export default {
@@ -30,5 +42,8 @@ export default {
   createOrder,
   cancelOrder,
   payOrder,
-  applyRefund
+  applyRefund,
+  updateOrderStatus,
+  getOrderStatistics,
+  getReceipt
 }

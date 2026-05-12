@@ -1,5 +1,6 @@
 package com.coffee.config;
 
+import com.coffee.security.AdminJwtInterceptor;
 import com.coffee.security.JwtInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
@@ -12,6 +13,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebConfig implements WebMvcConfigurer {
 
     private final JwtInterceptor jwtInterceptor;
+    private final AdminJwtInterceptor adminJwtInterceptor;
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
@@ -25,9 +27,17 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(adminJwtInterceptor)
+                .addPathPatterns("/admin/**")
+                .excludePathPatterns(
+                        "/admin/employee/login",
+                        "/error"
+                );
+
         registry.addInterceptor(jwtInterceptor)
                 .addPathPatterns("/**")
                 .excludePathPatterns(
+                        "/admin/**",
                         "/user/login",
                         "/user/sendCode",
                         "/store/info",

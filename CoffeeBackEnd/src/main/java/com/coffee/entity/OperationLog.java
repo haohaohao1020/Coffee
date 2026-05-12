@@ -1,0 +1,28 @@
+package com.coffee.entity;
+
+import com.baomidou.mybatisplus.annotation.*;
+import lombok.Data;
+
+import java.time.LocalDateTime;
+
+@Data
+@TableName("operation_log")
+public class OperationLog {
+    @TableId(type = IdType.AUTO)
+    private Long id;
+    private Long employeeId;
+    private String employeeName;
+    private String module;
+    private String operation;
+    private String method;
+    private String path;
+    private String params;
+    private String result;
+    private String ip;
+    private Integer status;
+    private String errorMsg;
+    private Long duration;
+    
+    @TableField(fill = FieldFill.INSERT)
+    private LocalDateTime createTime;
+}

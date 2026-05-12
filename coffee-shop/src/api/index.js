@@ -8,6 +8,7 @@ import employeeApi from './employee'
 import stockApi from './stock'
 import formulaApi from './formula'
 import statisticsApi from './statistics'
+import memberApi from './member'
 
 export const api = {
   goods: goodsApi,
@@ -19,7 +20,8 @@ export const api = {
   employee: employeeApi,
   stock: stockApi,
   formula: formulaApi,
-  statistics: statisticsApi
+  statistics: statisticsApi,
+  member: memberApi
 }
 
 export default api

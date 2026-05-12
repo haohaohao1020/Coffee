@@ -1,7 +1,7 @@
 import http from '@/utils/request'
 
 export function login(data) {
-  return http.post('/user/login', data)
+  return http.post('/admin/employee/login', data)
 }
 
 export function sendCode(phone) {
@@ -9,16 +9,21 @@ export function sendCode(phone) {
 }
 
 export function getUserInfo() {
-  return http.get('/user/info')
+  return http.get('/admin/employee/info')
+}
+
+export function getMenus() {
+  return http.get('/admin/employee/menus')
 }
 
 export function logout() {
-  return http.post('/user/logout')
+  return http.post('/admin/employee/logout')
 }
 
 export default {
   login,
   sendCode,
   getUserInfo,
+  getMenus,
   logout
 }

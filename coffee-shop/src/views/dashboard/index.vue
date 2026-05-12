@@ -10,10 +10,6 @@
             <p class="stat-value">{{ formatMoney(summaryData.todayRevenue) }}</p>
             <p class="stat-label">今日营收</p>
           </div>
-          <div class="stat-trend up">
-            <el-icon><Top /></el-icon>
-            <span>+12.5%</span>
-          </div>
         </div>
       </el-col>
       <el-col :span="6">
@@ -24,10 +20,6 @@
           <div class="stat-info">
             <p class="stat-value">{{ summaryData.todayOrders }}</p>
             <p class="stat-label">今日订单</p>
-          </div>
-          <div class="stat-trend up">
-            <el-icon><Top /></el-icon>
-            <span>+8.3%</span>
           </div>
         </div>
       </el-col>
@@ -40,10 +32,6 @@
             <p class="stat-value">{{ summaryData.newMembers }}</p>
             <p class="stat-label">新增会员</p>
           </div>
-          <div class="stat-trend up">
-            <el-icon><Top /></el-icon>
-            <span>+5.2%</span>
-          </div>
         </div>
       </el-col>
       <el-col :span="6">
@@ -54,9 +42,6 @@
           <div class="stat-info">
             <p class="stat-value">{{ summaryData.totalGoods }}</p>
             <p class="stat-label">在售商品</p>
-          </div>
-          <div class="stat-trend flat">
-            <span>正常</span>
           </div>
         </div>
       </el-col>
@@ -89,10 +74,10 @@
       <el-col :span="12">
         <div class="card-container">
           <div class="card-header">
-            <h3 class="card-title">热销商品 TOP 5</h3>
+            <h3 class="card-title">热销商品 TOP 10</h3>
             <el-link type="primary" @click="goToGoods">查看全部</el-link>
           </div>
-          <el-table :data="hotGoods" stripe style="width: 100%">
+          <el-table :data="hotGoods" stripe style="width: 100%" v-loading="loadingHotGoods">
             <el-table-column type="index" label="排名" width="80" align="center">
               <template #default="{ $index }">
                 <span :class="['rank-badge', $index < 3 ? 'top-' + ($index + 1) : '']">
@@ -101,10 +86,10 @@
               </template>
             </el-table-column>
             <el-table-column prop="name" label="商品名称" />
-            <el-table-column prop="sales" label="销量" align="right" />
+            <el-table-column prop="quantity" label="销量" align="right" />
             <el-table-column label="销售额" align="right">
               <template #default="{ row }">
-                {{ formatMoney(row.price * row.sales) }}
+                {{ formatMoney(row.amount) }}
               </template>
             </el-table-column>
           </el-table>
@@ -116,7 +101,7 @@
             <h3 class="card-title">原料库存预警</h3>
             <el-tag type="warning" effect="dark">{{ lowStockList.length }} 种预警</el-tag>
           </div>
-          <el-table :data="lowStockList" stripe style="width: 100%">
+          <el-table :data="lowStockList" stripe style="width: 100%" v-loading="loadingLowStock">
             <el-table-column prop="name" label="原料名称" />
             <el-table-column label="当前库存" align="right">
               <template #default="{ row }">
@@ -144,19 +129,11 @@
           <h3 class="card-title">最新订单</h3>
           <el-link type="primary" @click="goToOrders">查看全部</el-link>
         </div>
-        <el-table :data="recentOrders" stripe style="width: 100%">
+        <el-table :data="recentOrders" stripe style="width: 100%" v-loading="loadingOrders">
           <el-table-column prop="orderNo" label="订单号" min-width="180" />
-          <el-table-column label="商品" min-width="200">
-            <template #default="{ row }">
-              <span v-for="(item, idx) in row.items" :key="idx">
-                {{ item.name }}
-                <span v-if="idx < row.items.length - 1">、</span>
-              </span>
-            </template>
-          </el-table-column>
           <el-table-column label="金额" align="right">
             <template #default="{ row }">
-              {{ formatMoney(row.payAmount) }}
+              {{ formatMoney(row.totalAmount) }}
             </template>
           </el-table-column>
           <el-table-column prop="createTime" label="下单时间" width="180" />
@@ -178,6 +155,8 @@ import { ref, reactive, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { formatMoney } from '@/utils'
+import { getDashboardStats, getTopGoods, getWarningList, getCategoryStats, getSalesTrend } from '@/api/statistics'
+import { getOrderList } from '@/api/order'
 
 const router = useRouter()
 
@@ -188,57 +167,20 @@ let categoryChart = null
 
 const trendType = ref('week')
 
+const loadingHotGoods = ref(false)
+const loadingLowStock = ref(false)
+const loadingOrders = ref(false)
+
 const summaryData = reactive({
-  todayRevenue: 12580,
-  todayOrders: 156,
-  newMembers: 23,
-  totalGoods: 48
+  todayRevenue: 0,
+  todayOrders: 0,
+  newMembers: 0,
+  totalGoods: 0
 })
 
-const hotGoods = ref([
-  { name: '拿铁咖啡', sales: 2341, price: 25 },
-  { name: '冰美式', sales: 1543, price: 20 },
-  { name: '美式咖啡', sales: 1256, price: 18 },
-  { name: '焦糖玛奇朵', sales: 892, price: 32 },
-  { name: '抹茶拿铁', sales: 789, price: 26 }
-])
-
-const lowStockList = ref([
-  { name: '浓缩咖啡豆', currentStock: 5, unit: 'kg', minStock: 10 },
-  { name: '全脂牛奶', currentStock: 20, unit: 'L', minStock: 50 },
-  { name: '焦糖糖浆', currentStock: 3, unit: '瓶', minStock: 5 }
-])
-
-const recentOrders = ref([
-  {
-    orderNo: 'ORD20260511A001',
-    items: [{ name: '拿铁咖啡(大杯)' }, { name: '可颂面包' }],
-    payAmount: 45,
-    createTime: '2026-05-11 10:32:00',
-    status: 'making'
-  },
-  {
-    orderNo: 'ORD20260511A002',
-    items: [{ name: '冰美式(大杯)' }],
-    payAmount: 24,
-    createTime: '2026-05-11 10:28:00',
-    status: 'pending'
-  },
-  {
-    orderNo: 'ORD20260511A003',
-    items: [{ name: '焦糖玛奇朵' }, { name: '提拉米苏' }],
-    payAmount: 67,
-    createTime: '2026-05-11 10:25:00',
-    status: 'completed'
-  },
-  {
-    orderNo: 'ORD20260511A004',
-    items: [{ name: '抹茶拿铁' }],
-    payAmount: 26,
-    createTime: '2026-05-11 10:20:00',
-    status: 'completed'
-  }
-])
+const hotGoods = ref([])
+const lowStockList = ref([])
+const recentOrders = ref([])
 
 const getStatusType = (status) => {
   const map = {
@@ -262,24 +204,86 @@ const getStatusText = (status) => {
   return map[status] || '未知'
 }
 
-const initSalesChart = () => {
+const fetchDashboardStats = async () => {
+  try {
+    const data = await getDashboardStats()
+    if (data) {
+      summaryData.todayRevenue = data.todayRevenue || 0
+      summaryData.todayOrders = data.todayOrders || 0
+      summaryData.newMembers = data.newMembers || 0
+      summaryData.totalGoods = data.totalGoods || 0
+    }
+  } catch (error) {
+    console.error('获取统计数据失败:', error)
+  }
+}
+
+const fetchHotGoods = async () => {
+  loadingHotGoods.value = true
+  try {
+    const data = await getTopGoods()
+    if (data && Array.isArray(data)) {
+      hotGoods.value = data.slice(0, 10)
+    }
+  } catch (error) {
+    console.error('获取热销商品失败:', error)
+    hotGoods.value = []
+  } finally {
+    loadingHotGoods.value = false
+  }
+}
+
+const fetchLowStock = async () => {
+  loadingLowStock.value = true
+  try {
+    const data = await getWarningList()
+    if (data && Array.isArray(data)) {
+      lowStockList.value = data
+    }
+  } catch (error) {
+    console.error('获取库存预警失败:', error)
+    lowStockList.value = []
+  } finally {
+    loadingLowStock.value = false
+  }
+}
+
+const fetchRecentOrders = async () => {
+  loadingOrders.value = true
+  try {
+    const data = await getOrderList({ page: 1, size: 5 })
+    if (data && data.records && Array.isArray(data.records)) {
+      recentOrders.value = data.records
+    }
+  } catch (error) {
+    console.error('获取最新订单失败:', error)
+    recentOrders.value = []
+  } finally {
+    loadingOrders.value = false
+  }
+}
+
+const initSalesChart = async () => {
   if (!salesChartRef.value) return
   
-  salesChart = echarts.init(salesChartRef.value)
-  
-  const weekData = {
-    dates: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
-    sales: [8200, 9320, 9010, 9340, 12900, 15330, 13200],
-    orders: [120, 132, 101, 134, 90, 230, 210]
+  if (!salesChart) {
+    salesChart = echarts.init(salesChartRef.value)
   }
   
-  const monthData = {
-    dates: ['第1周', '第2周', '第3周', '第4周'],
-    sales: [65000, 72000, 68000, 85000],
-    orders: [850, 920, 880, 1100]
-  }
+  let dates = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+  let sales = [0, 0, 0, 0, 0, 0, 0]
+  let orders = [0, 0, 0, 0, 0, 0, 0]
   
-  const data = trendType.value === 'week' ? weekData : monthData
+  try {
+    const data = await getSalesTrend({ period: trendType.value })
+    if (data && Array.isArray(data)) {
+      dates = data.map(item => item.date || item.day || '')
+      sales = data.map(item => item.amount || item.sales || 0)
+      orders = data.map(item => item.orderCount || item.orders || 0)
+    }
+  } catch (error) {
+    console.error('获取销售趋势失败:', error)
+  }
   
   const option = {
     tooltip: {
@@ -305,7 +309,7 @@ const initSalesChart = () => {
     xAxis: [
       {
         type: 'category',
-        data: data.dates,
+        data: dates,
         axisPointer: {
           type: 'shadow'
         }
@@ -330,7 +334,7 @@ const initSalesChart = () => {
       {
         name: '销售额',
         type: 'bar',
-        data: data.sales,
+        data: sales,
         itemStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: '#83bff6' },
@@ -343,7 +347,7 @@ const initSalesChart = () => {
         name: '订单数',
         type: 'line',
         yAxisIndex: 1,
-        data: data.orders,
+        data: orders,
         smooth: true,
         itemStyle: {
           color: '#ff6b6b'
@@ -352,13 +356,37 @@ const initSalesChart = () => {
     ]
   }
   
-  salesChart.setOption(option)
+  salesChart.setOption(option, true)
 }
 
-const initCategoryChart = () => {
+const initCategoryChart = async () => {
   if (!categoryChartRef.value) return
   
-  categoryChart = echarts.init(categoryChartRef.value)
+  if (!categoryChart) {
+    categoryChart = echarts.init(categoryChartRef.value)
+  }
+  
+  let categoryData = []
+  
+  try {
+    const data = await getCategoryStats()
+    if (data && Array.isArray(data)) {
+      const colors = ['#8B4513', '#A0522D', '#D2B48C', '#DEB887', '#CD853F', '#DAA520', '#BC8F8F']
+      categoryData = data.map((item, index) => ({
+        value: item.sales || item.amount || 0,
+        name: item.name || '未命名',
+        itemStyle: { color: colors[index % colors.length] }
+      }))
+    }
+  } catch (error) {
+    console.error('获取品类占比失败:', error)
+  }
+  
+  if (categoryData.length === 0) {
+    categoryData = [
+      { value: 1, name: '暂无数据', itemStyle: { color: '#ccc' } }
+    ]
+  }
   
   const option = {
     tooltip: {
@@ -395,18 +423,12 @@ const initCategoryChart = () => {
         labelLine: {
           show: false
         },
-        data: [
-          { value: 35, name: '经典咖啡', itemStyle: { color: '#8B4513' } },
-          { value: 25, name: '特调咖啡', itemStyle: { color: '#A0522D' } },
-          { value: 15, name: '新鲜奶饮', itemStyle: { color: '#D2B48C' } },
-          { value: 15, name: '精选甜品', itemStyle: { color: '#DEB887' } },
-          { value: 10, name: '美味小食', itemStyle: { color: '#CD853F' } }
-        ]
+        data: categoryData
       }
     ]
   }
   
-  categoryChart.setOption(option)
+  categoryChart.setOption(option, true)
 }
 
 const handleResize = () => {
@@ -426,9 +448,19 @@ watch(trendType, () => {
   initSalesChart()
 })
 
+const fetchAllData = async () => {
+  await Promise.all([
+    fetchDashboardStats(),
+    fetchHotGoods(),
+    fetchLowStock(),
+    fetchRecentOrders(),
+    initSalesChart(),
+    initCategoryChart()
+  ])
+}
+
 onMounted(() => {
-  initSalesChart()
-  initCategoryChart()
+  fetchAllData()
   window.addEventListener('resize', handleResize)
 })
 
@@ -496,21 +528,6 @@ onUnmounted(() => {
       font-size: 14px;
       opacity: 0.9;
       margin: 0;
-    }
-  }
-  
-  .stat-trend {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12px;
-    
-    &.up {
-      color: #a8ffd7;
-    }
-    
-    &.flat {
-      color: rgba(255, 255, 255, 0.8);
     }
   }
 }
