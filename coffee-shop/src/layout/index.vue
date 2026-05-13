@@ -142,6 +142,9 @@ const menuRoutes = computed(() => {
         children: [{ path: '', meta: { title: '数据控制台' } }]
       }
     }
+    if (!r.meta || !r.meta.icon) {
+      r.meta = { ...r.meta, icon: 'Menu' }
+    }
     return r
   })
 })

@@ -18,6 +18,7 @@
         row-key="id"
         :default-sort="{ prop: 'sort', order: 'ascending' }"
         @selection-change="handleSelectionChange"
+        v-loading="loading"
       >
         <el-table-column type="selection" width="50" />
         <el-table-column prop="id" label="ID" width="80" align="center" />
@@ -27,7 +28,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="name" label="分类名称" />
-        <el-table-column prop="sort" label="排序" width="100" align="center">
+        <el-table-column label="排序" width="120" align="center">
           <template #default="{ row }">
             <el-input-number 
               v-model="row.sort" 
@@ -38,7 +39,7 @@
             />
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="100" align="center">
+        <el-table-column label="状态" width="120" align="center">
           <template #default="{ row }">
             <el-switch 
               v-model="row.status" 
@@ -50,7 +51,7 @@
         </el-table-column>
         <el-table-column prop="createTime" label="创建时间" width="180" align="center">
           <template #default="{ row }">
-            {{ row.createTime || '2026-05-01 10:00:00' }}
+            {{ row.createTime || '-' }}
           </template>
         </el-table-column>
         <el-table-column label="操作" width="150" align="center" fixed="right">
@@ -130,10 +131,16 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getCategories } from '@/api/goods'
+import { 
+  getCategories,
+  addCategory,
+  updateCategory,
+  deleteCategory
+} from '@/api/goods'
 
+const loading = ref(false)
 const dialogVisible = ref(false)
 const formRef = ref(null)
 const tableData = ref([])
@@ -159,18 +166,20 @@ const iconList = [
 ]
 
 const loadTableData = async () => {
+  loading.value = true
   try {
     const data = await getCategories()
     if (Array.isArray(data)) {
       tableData.value = data.map(item => ({
         ...item,
-        createTime: item.createTime || '2026-05-01 10:00:00'
+        sort: item.sort || 0
       }))
-    } else {
-      loadMockData()
     }
   } catch (error) {
+    console.error('加载分类列表失败:', error)
     loadMockData()
+  } finally {
+    loading.value = false
   }
 }
 
@@ -187,6 +196,16 @@ const loadMockData = () => {
 
 const handleSelectionChange = (rows) => {
   selectedRows.value = rows
+}
+
+const resetForm = () => {
+  Object.assign(formData, {
+    id: null,
+    name: '',
+    icon: '',
+    sort: 0,
+    status: 1
+  })
 }
 
 const handleAdd = () => {
@@ -206,51 +225,99 @@ const handleDelete = (row) => {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    ElMessage.success('删除成功')
-    loadTableData()
+  }).then(async () => {
+    try {
+      await deleteCategory(row.id)
+      ElMessage.success('删除成功')
+      loadTableData()
+    } catch (error) {
+      console.error('删除分类失败:', error)
+      ElMessage.error('删除失败')
+    }
   }).catch(() => {})
 }
 
 const handleBatchDelete = () => {
+  if (selectedRows.value.length === 0) {
+    ElMessage.warning('请先选择要删除的分类')
+    return
+  }
+  
   ElMessageBox.confirm(`确定要删除选中的 ${selectedRows.value.length} 个分类吗？`, '提示', {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    ElMessage.success('批量删除成功')
-    loadTableData()
+  }).then(async () => {
+    try {
+      for (const row of selectedRows.value) {
+        await deleteCategory(row.id)
+      }
+      ElMessage.success('批量删除成功')
+      loadTableData()
+    } catch (error) {
+      console.error('批量删除失败:', error)
+      ElMessage.error('批量删除失败')
+    }
   }).catch(() => {})
 }
 
-const handleStatusChange = (row) => {
-  ElMessage.success(row.status === 1 ? '已启用' : '已禁用')
+const handleStatusChange = async (row) => {
+  try {
+    await updateCategory({
+      id: row.id,
+      status: row.status
+    })
+    ElMessage.success(row.status === 1 ? '已启用' : '已禁用')
+  } catch (error) {
+    console.error('更新状态失败:', error)
+    row.status = row.status === 1 ? 0 : 1
+  }
 }
 
-const handleSortChange = (row) => {
-  ElMessage.success('排序已更新')
+const handleSortChange = async (row) => {
+  try {
+    await updateCategory({
+      id: row.id,
+      sort: row.sort
+    })
+    ElMessage.success('排序已更新')
+  } catch (error) {
+    console.error('更新排序失败:', error)
+  }
 }
 
 const handleSubmit = async () => {
   if (!formRef.value) return
   
-  await formRef.value.validate((valid) => {
-    if (!valid) return
+  try {
+    await formRef.value.validate()
+  } catch (error) {
+    return
+  }
+  
+  try {
+    const data = {
+      id: formData.id,
+      name: formData.name,
+      icon: formData.icon,
+      sort: formData.sort,
+      status: formData.status
+    }
     
-    ElMessage.success(formData.id ? '编辑成功' : '新增成功')
+    if (formData.id) {
+      await updateCategory(data)
+      ElMessage.success('编辑成功')
+    } else {
+      await addCategory(data)
+      ElMessage.success('新增成功')
+    }
+    
     dialogVisible.value = false
     loadTableData()
-  })
-}
-
-const resetForm = () => {
-  Object.assign(formData, {
-    id: null,
-    name: '',
-    icon: '',
-    sort: 0,
-    status: 1
-  })
+  } catch (error) {
+    console.error('保存分类失败:', error)
+    ElMessage.error('保存失败')
+  }
 }
 
 onMounted(() => {
@@ -259,6 +326,19 @@ onMounted(() => {
 </script>
 
 <style lang="scss" scoped>
+.page-container {
+  padding: 20px;
+  background: #f5f7fa;
+  min-height: calc(100vh - 84px);
+}
+
+.card-container {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+}
+
 .toolbar {
   display: flex;
   gap: 12px;

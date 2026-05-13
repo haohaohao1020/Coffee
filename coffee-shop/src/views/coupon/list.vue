@@ -7,15 +7,13 @@
           <el-select v-model="searchForm.type" placeholder="全部类型" clearable style="width: 120px">
             <el-option label="满减券" value="discount" />
             <el-option label="折扣券" value="percent" />
-            <el-option label="买赠券" value="gift" />
           </el-select>
         </div>
         <div class="search-item">
           <span>状态：</span>
           <el-select v-model="searchForm.status" placeholder="全部状态" clearable style="width: 120px">
-            <el-option label="进行中" :value="1" />
-            <el-option label="未开始" :value="0" />
-            <el-option label="已结束" :value="-1" />
+            <el-option label="启用" :value="1" />
+            <el-option label="禁用" :value="0" />
           </el-select>
         </div>
         <div class="search-item">
@@ -37,10 +35,6 @@
           <el-icon><Plus /></el-icon>
           新增优惠券
         </el-button>
-        <el-button type="warning" @click="handleExport">
-          <el-icon><Download /></el-icon>
-          导出
-        </el-button>
       </div>
 
       <el-table 
@@ -61,7 +55,7 @@
         <el-table-column label="优惠内容" min-width="180">
           <template #default="{ row }">
             <span v-if="row.type === 'discount'">满{{ row.minAmount }}减{{ row.value }}</span>
-            <span v-else-if="row.type === 'percent'">{{ (row.value * 10).toFixed(0) }}折优惠券</span>
+            <span v-else-if="row.type === 'percent'">{{ (row.value * 100).toFixed(0) }}折优惠券</span>
             <span v-else>{{ row.description }}</span>
           </template>
         </el-table-column>
@@ -74,12 +68,19 @@
         </el-table-column>
         <el-table-column label="状态" width="100" align="center">
           <template #default="{ row }">
-            <el-tag :type="getStatusType(row.status)" size="small">
-              {{ getStatusText(row.status) }}
-            </el-tag>
+            <el-switch 
+              v-model="row.status" 
+              :active-value="1" 
+              :inactive-value="0"
+              @change="handleToggleStatus(row)"
+            />
           </template>
         </el-table-column>
-        <el-table-column prop="usedCount" label="已发放" width="80" align="center" />
+        <el-table-column prop="usedCount" label="已发放" width="80" align="center">
+          <template #default="{ row }">
+            {{ row.issuedCount || 0 }}
+          </template>
+        </el-table-column>
         <el-table-column label="操作" width="260" align="center" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link size="small" @click="handleEdit(row)">
@@ -89,16 +90,6 @@
             <el-button type="success" link size="small" @click="handleIssue(row)">
               <el-icon><Promotion /></el-icon>
               发放
-            </el-button>
-            <el-button 
-              type="warning" 
-              link 
-              size="small" 
-              v-if="row.status === 1"
-              @click="handleDisable(row)"
-            >
-              <el-icon><SwitchButton /></el-icon>
-              禁用
             </el-button>
             <el-button type="danger" link size="small" @click="handleDelete(row)">
               <el-icon><Delete /></el-icon>
@@ -144,7 +135,6 @@
               <el-select v-model="formData.type" placeholder="请选择类型" style="width: 100%">
                 <el-option label="满减券" value="discount" />
                 <el-option label="折扣券" value="percent" />
-                <el-option label="买赠券" value="gift" />
               </el-select>
             </el-form-item>
           </el-col>
@@ -156,6 +146,9 @@
                 :precision="formData.type === 'percent' ? 2 : 0" 
                 style="width: 100%" 
               />
+              <span class="form-hint">
+                {{ formData.type === 'percent' ? '0.8表示8折' : '减多少元' }}
+              </span>
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -202,27 +195,30 @@
     <el-dialog 
       v-model="issueDialogVisible" 
       title="发放优惠券" 
-      width="500px"
+      width="550px"
     >
-      <el-form label-width="100px">
-        <el-form-item label="发放对象">
-          <el-radio-group v-model="issueForm.type">
-            <el-radio value="all">全部会员</el-radio>
-            <el-radio value="select">指定会员</el-radio>
-          </el-radio-group>
+      <el-form ref="issueFormRef" :model="issueForm" :rules="issueRules" label-width="100px">
+        <el-form-item label="优惠券">
+          <span>{{ currentCoupon?.name }}</span>
         </el-form-item>
-        <el-form-item label="选择会员" v-if="issueForm.type === 'select'">
-          <el-select v-model="issueForm.memberIds" multiple placeholder="请选择会员" style="width: 100%">
+        <el-form-item label="发放对象" prop="userIds">
+          <el-select 
+            v-model="issueForm.userIds" 
+            multiple 
+            filterable
+            placeholder="请选择会员" 
+            style="width: 100%"
+          >
             <el-option 
-              v-for="member in memberList" 
-              :key="member.id" 
-              :label="`${member.nickname} (${member.phone})`" 
-              :value="member.id" 
+              v-for="user in userList" 
+              :key="user.id" 
+              :label="`${user.nickname || user.phone} (${user.phone})`" 
+              :value="user.id" 
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="发放数量">
-          <el-input-number v-model="issueForm.count" :min="1" :max="999" />
+        <el-form-item label="备注">
+          <el-input v-model="issueForm.remark" type="textarea" :rows="2" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -234,14 +230,27 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { 
+  getCouponList,
+  getCouponDetail,
+  addCoupon,
+  updateCoupon,
+  deleteCoupon,
+  toggleCoupon,
+  issueCoupon
+} from '@/api/coupon'
+import { getMemberList } from '@/api/member'
 
 const loading = ref(false)
 const dialogVisible = ref(false)
 const issueDialogVisible = ref(false)
 const formRef = ref(null)
+const issueFormRef = ref(null)
 const dialogTitle = ref('')
+const currentCoupon = ref(null)
+const userList = ref([])
 
 const searchForm = reactive({
   type: '',
@@ -264,7 +273,8 @@ const formData = reactive({
   value: 0,
   minAmount: 0,
   description: '',
-  dateRange: []
+  dateRange: [],
+  status: 1
 })
 
 const formRules = {
@@ -275,16 +285,13 @@ const formRules = {
 }
 
 const issueForm = reactive({
-  type: 'all',
-  memberIds: [],
-  count: 1
+  userIds: [],
+  remark: ''
 })
 
-const memberList = ref([
-  { id: 1, nickname: '咖啡爱好者', phone: '138****8888' },
-  { id: 2, nickname: '拿铁控', phone: '139****1234' },
-  { id: 3, nickname: '冰美式', phone: '150****5678' }
-])
+const issueRules = {
+  userIds: [{ required: true, message: '请选择要发放的会员', trigger: 'change' }]
+}
 
 const couponTypeMap = {
   discount: { name: '满减券', type: 'danger' },
@@ -292,27 +299,58 @@ const couponTypeMap = {
   gift: { name: '买赠券', type: 'warning' }
 }
 
-const statusMap = {
-  1: { text: '进行中', type: 'success' },
-  0: { text: '未开始', type: 'warning' },
-  '-1': { text: '已结束', type: 'info' }
-}
-
 const getCouponTypeName = (type) => couponTypeMap[type]?.name || type
 const getCouponTypeType = (type) => couponTypeMap[type]?.type || 'info'
-const getStatusText = (status) => statusMap[status]?.text || '未知'
-const getStatusType = (status) => statusMap[status]?.type || 'info'
 
-const loadTableData = () => {
+const loadTableData = async () => {
   loading.value = true
-  tableData.value = [
-    { id: 1, name: '新人专享券', type: 'discount', value: 10, minAmount: 30, description: '满30减10', startTime: '2026-05-01 00:00:00', endTime: '2026-12-31 23:59:59', status: 1, usedCount: 156 },
-    { id: 2, name: '满50减15', type: 'discount', value: 15, minAmount: 50, description: '满50减15', startTime: '2026-05-01 00:00:00', endTime: '2026-06-30 23:59:59', status: 1, usedCount: 89 },
-    { id: 3, name: '8折优惠券', type: 'percent', value: 0.8, minAmount: 20, description: '全场8折', startTime: '2026-05-01 00:00:00', endTime: '2026-05-31 23:59:59', status: 0, usedCount: 0 },
-    { id: 4, name: '买一送一券', type: 'gift', value: 0, minAmount: 0, description: '指定商品买一送一', startTime: '2026-04-01 00:00:00', endTime: '2026-04-30 23:59:59', status: -1, usedCount: 234 }
-  ]
-  pagination.total = tableData.value.length
-  loading.value = false
+  try {
+    const params = {
+      page: pagination.page,
+      size: pagination.pageSize
+    }
+    
+    if (searchForm.type) {
+      params.type = searchForm.type
+    }
+    if (searchForm.status !== null && searchForm.status !== '') {
+      params.status = searchForm.status
+    }
+    if (searchForm.keyword) {
+      params.keyword = searchForm.keyword
+    }
+    
+    const pageData = await getCouponList(params)
+    if (pageData && pageData.records) {
+      tableData.value = pageData.records
+      pagination.total = pageData.total
+    } else if (Array.isArray(pageData)) {
+      tableData.value = pageData
+      pagination.total = pageData.length
+    } else {
+      tableData.value = []
+      pagination.total = 0
+    }
+  } catch (error) {
+    console.error('加载优惠券列表失败:', error)
+    tableData.value = []
+    pagination.total = 0
+  } finally {
+    loading.value = false
+  }
+}
+
+const loadUserList = async () => {
+  try {
+    const data = await getMemberList({ page: 1, size: 100 })
+    if (data && data.records) {
+      userList.value = data.records
+    } else if (Array.isArray(data)) {
+      userList.value = data
+    }
+  } catch (error) {
+    console.error('加载会员列表失败:', error)
+  }
 }
 
 const handleSearch = () => {
@@ -325,6 +363,19 @@ const handleReset = () => {
   searchForm.status = ''
   searchForm.keyword = ''
   handleSearch()
+}
+
+const resetForm = () => {
+  Object.assign(formData, {
+    id: null,
+    name: '',
+    type: 'discount',
+    value: 0,
+    minAmount: 0,
+    description: '',
+    dateRange: [],
+    status: 1
+  })
 }
 
 const handleAdd = () => {
@@ -342,66 +393,115 @@ const handleEdit = (row) => {
   dialogVisible.value = true
 }
 
+const handleToggleStatus = async (row) => {
+  try {
+    await toggleCoupon(row.id, row.status)
+    ElMessage.success(row.status === 1 ? '已启用' : '已禁用')
+  } catch (error) {
+    console.error('切换状态失败:', error)
+    row.status = row.status === 1 ? 0 : 1
+  }
+}
+
 const handleDelete = (row) => {
   ElMessageBox.confirm('确定要删除该优惠券吗？', '提示', {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    ElMessage.success('删除成功')
-    loadTableData()
-  }).catch(() => {})
-}
-
-const handleDisable = (row) => {
-  ElMessageBox.confirm('确定要禁用该优惠券吗？', '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(() => {
-    row.status = -1
-    ElMessage.success('已禁用')
+  }).then(async () => {
+    try {
+      await deleteCoupon(row.id)
+      ElMessage.success('删除成功')
+      loadTableData()
+    } catch (error) {
+      console.error('删除优惠券失败:', error)
+      ElMessage.error('删除失败')
+    }
   }).catch(() => {})
 }
 
 const handleIssue = (row) => {
-  issueForm.type = 'all'
-  issueForm.memberIds = []
-  issueForm.count = 1
+  currentCoupon.value = row
+  issueForm.userIds = []
+  issueForm.remark = ''
+  loadUserList()
   issueDialogVisible.value = true
-}
-
-const submitIssue = () => {
-  ElMessage.success('发放成功')
-  issueDialogVisible.value = false
 }
 
 const handleSubmit = async () => {
   if (!formRef.value) return
   
-  await formRef.value.validate((valid) => {
-    if (!valid) return
+  try {
+    await formRef.value.validate()
+  } catch (error) {
+    return
+  }
+  
+  try {
+    const data = {
+      id: formData.id,
+      name: formData.name,
+      type: formData.type,
+      value: formData.value,
+      minAmount: formData.minAmount,
+      description: formData.description,
+      status: formData.status
+    }
     
-    ElMessage.success(formData.id ? '编辑成功' : '新增成功')
+    if (formData.dateRange && formData.dateRange.length === 2) {
+      data.startTime = formData.dateRange[0]
+      data.endTime = formData.dateRange[1]
+    }
+    
+    if (formData.id) {
+      await updateCoupon(data)
+      ElMessage.success('编辑成功')
+    } else {
+      await addCoupon(data)
+      ElMessage.success('新增成功')
+    }
+    
     dialogVisible.value = false
     loadTableData()
-  })
+  } catch (error) {
+    console.error('保存优惠券失败:', error)
+    ElMessage.error('保存失败')
+  }
 }
 
-const handleExport = () => {
-  ElMessage.success('导出功能开发中')
-}
-
-const resetForm = () => {
-  Object.assign(formData, {
-    id: null,
-    name: '',
-    type: 'discount',
-    value: 0,
-    minAmount: 0,
-    description: '',
-    dateRange: []
-  })
+const submitIssue = async () => {
+  if (!issueFormRef.value) return
+  
+  try {
+    await issueFormRef.value.validate()
+  } catch (error) {
+    return
+  }
+  
+  try {
+    let successCount = 0
+    let failCount = 0
+    
+    for (const userId of issueForm.userIds) {
+      try {
+        await issueCoupon(currentCoupon.value.id, userId, issueForm.remark)
+        successCount++
+      } catch (e) {
+        failCount++
+      }
+    }
+    
+    if (failCount === 0) {
+      ElMessage.success(`发放成功，共发放 ${successCount} 张`)
+    } else {
+      ElMessage.warning(`发放完成，成功 ${successCount} 张，失败 ${failCount} 张`)
+    }
+    
+    issueDialogVisible.value = false
+  } catch (error) {
+    console.error('发放优惠券失败:', error)
+    ElMessage.error('发放失败')
+  }
 }
 
 const handleSizeChange = (size) => {
@@ -420,6 +520,44 @@ onMounted(() => {
 </script>
 
 <style lang="scss" scoped>
+.page-container {
+  padding: 20px;
+  background: #f5f7fa;
+  min-height: calc(100vh - 84px);
+}
+
+.card-container {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+}
+
+.search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 20px;
+  
+  .search-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    
+    span {
+      color: #606266;
+      font-size: 14px;
+    }
+  }
+}
+
+.pagination-container {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
 .date-range {
   color: #303133;
 }
@@ -427,5 +565,12 @@ onMounted(() => {
 .date-divider {
   color: #909399;
   margin: 0 8px;
+}
+
+.form-hint {
+  display: block;
+  font-size: 12px;
+  color: #909399;
+  margin-top: 4px;
 }
 </style>

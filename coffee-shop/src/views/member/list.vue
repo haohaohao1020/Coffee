@@ -29,10 +29,6 @@
           <el-icon><Plus /></el-icon>
           新增会员
         </el-button>
-        <el-button type="warning" @click="handleExport">
-          <el-icon><Download /></el-icon>
-          导出
-        </el-button>
       </div>
 
       <el-table 
@@ -60,12 +56,12 @@
         </el-table-column>
         <el-table-column prop="points" label="积分" width="100" align="right">
           <template #default="{ row }">
-            <span class="points">{{ row.points }}</span>
+            <span class="points">{{ row.points || 0 }}</span>
           </template>
         </el-table-column>
         <el-table-column label="累计消费" width="120" align="right">
           <template #default="{ row }">
-            <span class="total-spent">¥{{ row.totalSpent.toFixed(2) }}</span>
+            <span class="total-spent">¥{{ formatPrice(row.totalSpent) }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="joinDate" label="注册时间" width="180" />
@@ -115,7 +111,7 @@
             <el-icon :size="40"><UserFilled /></el-icon>
           </el-avatar>
           <div class="member-info">
-            <h3>{{ currentMember.nickname }}</h3>
+            <h3>{{ currentMember.nickname || '未设置昵称' }}</h3>
             <p>{{ currentMember.phone }}</p>
             <el-tag :type="getLevelType(currentMember.memberLevel)" effect="dark">
               {{ getLevelIcon(currentMember.memberLevel) }} {{ currentMember.memberLevelName }}
@@ -125,20 +121,24 @@
 
         <el-descriptions :column="2" border>
           <el-descriptions-item label="注册时间">{{ currentMember.joinDate }}</el-descriptions-item>
-          <el-descriptions-item label="累计消费">¥{{ currentMember.totalSpent.toFixed(2) }}</el-descriptions-item>
-          <el-descriptions-item label="当前积分">{{ currentMember.points }}</el-descriptions-item>
+          <el-descriptions-item label="累计消费">¥{{ formatPrice(currentMember.totalSpent) }}</el-descriptions-item>
+          <el-descriptions-item label="当前积分">{{ currentMember.points || 0 }}</el-descriptions-item>
           <el-descriptions-item label="会员等级">{{ currentMember.memberLevelName }}</el-descriptions-item>
         </el-descriptions>
 
         <div class="section-title">消费记录</div>
-        <el-table :data="currentMember.orders" size="small" border>
+        <el-table :data="memberOrders" size="small" border v-loading="loadingOrders">
           <el-table-column prop="orderNo" label="订单号" width="180" />
           <el-table-column label="金额" width="100" align="right">
-            <template #default="{ row }">¥{{ row.amount.toFixed(2) }}</template>
+            <template #default="{ row }">¥{{ formatPrice(row.totalAmount) }}</template>
           </el-table-column>
-          <el-table-column prop="date" label="消费时间" />
-          <el-table-column prop="points" label="获得积分" width="100" align="center">
-            <template #default="{ row }">+{{ row.points }}</template>
+          <el-table-column prop="createTime" label="消费时间" />
+          <el-table-column label="状态" width="80" align="center">
+            <template #default="{ row }">
+              <el-tag :type="getOrderStatusType(row.status)" size="small">
+                {{ getOrderStatusText(row.status) }}
+              </el-tag>
+            </template>
           </el-table-column>
         </el-table>
       </div>
@@ -147,14 +147,17 @@
     <el-dialog 
       v-model="rechargeDialogVisible" 
       title="会员充值" 
-      width="400px"
+      width="450px"
     >
-      <el-form label-width="80px">
+      <el-form ref="rechargeFormRef" :model="rechargeForm" :rules="rechargeRules" label-width="80px">
         <el-form-item label="会员">
-          <span>{{ currentMember?.nickname }}</span>
+          <span>{{ currentMember?.nickname || currentMember?.phone }}</span>
         </el-form-item>
-        <el-form-item label="充值金额">
+        <el-form-item label="充值金额" prop="amount">
           <el-input-number v-model="rechargeForm.amount" :min="0" :precision="2" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="赠送金额">
+          <el-input-number v-model="rechargeForm.bonusAmount" :min="0" :precision="2" style="width: 100%" />
         </el-form-item>
         <el-form-item label="赠送积分">
           <el-input-number v-model="rechargeForm.points" :min="0" style="width: 100%" />
@@ -168,20 +171,92 @@
         <el-button type="primary" @click="submitRecharge">确认充值</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog 
+      v-model="pointsDialogVisible" 
+      title="积分调整" 
+      width="400px"
+    >
+      <el-form ref="pointsFormRef" :model="pointsForm" :rules="pointsRules" label-width="80px">
+        <el-form-item label="会员">
+          <span>{{ currentMember?.nickname || currentMember?.phone }}</span>
+        </el-form-item>
+        <el-form-item label="调整方式">
+          <el-radio-group v-model="pointsForm.type">
+            <el-radio value="add">增加积分</el-radio>
+            <el-radio value="subtract">扣减积分</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="积分数值" prop="points">
+          <el-input-number v-model="pointsForm.points" :min="1" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="pointsForm.remark" type="textarea" :rows="2" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="pointsDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitPoints">确认调整</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog 
+      v-model="editDialogVisible" 
+      :title="editDialogTitle" 
+      width="500px"
+    >
+      <el-form ref="editFormRef" :model="editForm" :rules="editRules" label-width="80px">
+        <el-form-item label="昵称">
+          <el-input v-model="editForm.nickname" placeholder="请输入昵称" />
+        </el-form-item>
+        <el-form-item label="手机号" prop="phone">
+          <el-input v-model="editForm.phone" placeholder="请输入手机号" />
+        </el-form-item>
+        <el-form-item label="会员等级" prop="memberLevel">
+          <el-select v-model="editForm.memberLevel" placeholder="请选择等级" style="width: 100%">
+            <el-option label="普通会员" :value="1" />
+            <el-option label="银卡会员" :value="2" />
+            <el-option label="金卡会员" :value="3" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="头像">
+          <el-input v-model="editForm.avatar" placeholder="请输入头像URL" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitEdit">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ref, reactive, onMounted, computed } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { 
+  getMemberList, 
+  getMemberDetail, 
+  updateMember,
+  rechargeMember,
+  adjustPoints,
+  getMemberOrders
+} from '@/api/member'
 
 const loading = ref(false)
+const loadingOrders = ref(false)
 const detailDialogVisible = ref(false)
 const rechargeDialogVisible = ref(false)
+const pointsDialogVisible = ref(false)
+const editDialogVisible = ref(false)
+const rechargeFormRef = ref(null)
+const pointsFormRef = ref(null)
+const editFormRef = ref(null)
 const currentMember = ref(null)
+const memberOrders = ref([])
 
 const searchForm = reactive({
-  level: '',
+  level: null,
   keyword: ''
 })
 
@@ -195,8 +270,40 @@ const tableData = ref([])
 
 const rechargeForm = reactive({
   amount: 0,
+  bonusAmount: 0,
   points: 0,
   remark: ''
+})
+
+const rechargeRules = {
+  amount: [{ required: true, message: '请输入充值金额', trigger: 'blur' }]
+}
+
+const pointsForm = reactive({
+  type: 'add',
+  points: 0,
+  remark: ''
+})
+
+const pointsRules = {
+  points: [{ required: true, message: '请输入积分数值', trigger: 'blur' }]
+}
+
+const editForm = reactive({
+  id: null,
+  nickname: '',
+  phone: '',
+  memberLevel: 1,
+  avatar: ''
+})
+
+const editRules = {
+  phone: [{ required: true, message: '请输入手机号', trigger: 'blur' }],
+  memberLevel: [{ required: true, message: '请选择会员等级', trigger: 'change' }]
+}
+
+const editDialogTitle = computed(() => {
+  return editForm.id ? '编辑会员' : '新增会员'
 })
 
 const levelMap = {
@@ -205,22 +312,58 @@ const levelMap = {
   3: { name: '金卡会员', icon: '🥇', type: 'success' }
 }
 
+const orderStatusMap = {
+  pending: { text: '待支付', type: 'warning' },
+  making: { text: '制作中', type: 'primary' },
+  completed: { text: '已完成', type: 'success' },
+  cancelled: { text: '已取消', type: 'info' },
+  refunding: { text: '退款中', type: 'danger' }
+}
+
 const getLevelName = (level) => levelMap[level]?.name || '普通会员'
 const getLevelIcon = (level) => levelMap[level]?.icon || '🥉'
 const getLevelType = (level) => levelMap[level]?.type || 'info'
+const getOrderStatusText = (status) => orderStatusMap[status]?.text || '未知'
+const getOrderStatusType = (status) => orderStatusMap[status]?.type || 'info'
 
-const loadTableData = () => {
+const formatPrice = (price) => {
+  if (price == null || price === '') return '0.00'
+  return parseFloat(price).toFixed(2)
+}
+
+const loadTableData = async () => {
   loading.value = true
-  tableData.value = [
-    { id: 1, nickname: '咖啡爱好者', phone: '138****8888', avatar: '', memberLevel: 3, memberLevelName: '金卡会员', points: 2580, totalSpent: 3680, joinDate: '2025-08-15' },
-    { id: 2, nickname: '拿铁控', phone: '139****1234', avatar: '', memberLevel: 2, memberLevelName: '银卡会员', points: 1280, totalSpent: 1860, joinDate: '2025-10-20' },
-    { id: 3, nickname: '冰美式', phone: '150****5678', avatar: '', memberLevel: 1, memberLevelName: '普通会员', points: 320, totalSpent: 520, joinDate: '2026-01-10' },
-    { id: 4, nickname: '摩卡小姐', phone: '158****9012', avatar: '', memberLevel: 2, memberLevelName: '银卡会员', points: 980, totalSpent: 1450, joinDate: '2025-12-05' },
-    { id: 5, nickname: '卡布奇诺', phone: '186****3456', avatar: '', memberLevel: 1, memberLevelName: '普通会员', points: 150, totalSpent: 280, joinDate: '2026-03-15' },
-    { id: 6, nickname: '浓缩先生', phone: '137****7890', avatar: '', memberLevel: 3, memberLevelName: '金卡会员', points: 5200, totalSpent: 8500, joinDate: '2025-05-20' }
-  ]
-  pagination.total = tableData.value.length
-  loading.value = false
+  try {
+    const params = {
+      page: pagination.page,
+      size: pagination.pageSize
+    }
+    
+    if (searchForm.level) {
+      params.level = searchForm.level
+    }
+    if (searchForm.keyword) {
+      params.keyword = searchForm.keyword
+    }
+    
+    const pageData = await getMemberList(params)
+    if (pageData && pageData.records) {
+      tableData.value = pageData.records
+      pagination.total = pageData.total
+    } else if (Array.isArray(pageData)) {
+      tableData.value = pageData
+      pagination.total = pageData.length
+    } else {
+      tableData.value = []
+      pagination.total = 0
+    }
+  } catch (error) {
+    console.error('加载会员列表失败:', error)
+    tableData.value = []
+    pagination.total = 0
+  } finally {
+    loading.value = false
+  }
 }
 
 const handleSearch = () => {
@@ -229,54 +372,142 @@ const handleSearch = () => {
 }
 
 const handleReset = () => {
-  searchForm.level = ''
+  searchForm.level = null
   searchForm.keyword = ''
   handleSearch()
 }
 
 const handleAdd = () => {
-  ElMessage.info('新增会员功能开发中')
+  editForm.id = null
+  editForm.nickname = ''
+  editForm.phone = ''
+  editForm.memberLevel = 1
+  editForm.avatar = ''
+  editDialogVisible.value = true
 }
 
 const handleEdit = (row) => {
-  ElMessage.info('编辑会员功能开发中')
+  editForm.id = row.id
+  editForm.nickname = row.nickname || ''
+  editForm.phone = row.phone || ''
+  editForm.memberLevel = row.memberLevel || 1
+  editForm.avatar = row.avatar || ''
+  editDialogVisible.value = true
 }
 
-const handleDetail = (row) => {
-  currentMember.value = {
-    ...row,
-    orders: [
-      { orderNo: 'ORD20260510A001', amount: 68, date: '2026-05-10 14:30:00', points: 68 },
-      { orderNo: 'ORD20260508A003', amount: 45, date: '2026-05-08 10:20:00', points: 45 },
-      { orderNo: 'ORD20260505A007', amount: 32, date: '2026-05-05 16:45:00', points: 32 }
-    ]
-  }
+const handleDetail = async (row) => {
+  currentMember.value = row
   detailDialogVisible.value = true
+  memberOrders.value = []
+  
+  loadingOrders.value = true
+  try {
+    const data = await getMemberOrders(row.id, 1, 20)
+    if (Array.isArray(data)) {
+      memberOrders.value = data
+    }
+  } catch (error) {
+    console.error('加载会员订单失败:', error)
+    memberOrders.value = []
+  } finally {
+    loadingOrders.value = false
+  }
 }
 
 const handleRecharge = (row) => {
   currentMember.value = row
   rechargeForm.amount = 0
+  rechargeForm.bonusAmount = 0
   rechargeForm.points = 0
   rechargeForm.remark = ''
   rechargeDialogVisible.value = true
 }
 
 const handlePoints = (row) => {
-  ElMessage.info('积分变动功能开发中')
+  currentMember.value = row
+  pointsForm.type = 'add'
+  pointsForm.points = 0
+  pointsForm.remark = ''
+  pointsDialogVisible.value = true
 }
 
-const submitRecharge = () => {
-  if (rechargeForm.amount <= 0) {
-    ElMessage.warning('请输入充值金额')
+const submitRecharge = async () => {
+  if (!rechargeFormRef.value) return
+  
+  try {
+    await rechargeFormRef.value.validate()
+  } catch (error) {
     return
   }
-  ElMessage.success(`充值成功：¥${rechargeForm.amount}`)
-  rechargeDialogVisible.value = false
+  
+  if (rechargeForm.amount <= 0) {
+    ElMessage.warning('请输入大于0的充值金额')
+    return
+  }
+  
+  try {
+    await rechargeMember(currentMember.value.id, rechargeForm.amount, rechargeForm.remark)
+    ElMessage.success(`充值成功：¥${rechargeForm.amount}`)
+    rechargeDialogVisible.value = false
+    loadTableData()
+  } catch (error) {
+    console.error('充值失败:', error)
+    ElMessage.error('充值失败')
+  }
 }
 
-const handleExport = () => {
-  ElMessage.success('导出功能开发中')
+const submitPoints = async () => {
+  if (!pointsFormRef.value) return
+  
+  try {
+    await pointsFormRef.value.validate()
+  } catch (error) {
+    return
+  }
+  
+  if (pointsForm.points <= 0) {
+    ElMessage.warning('请输入大于0的积分数值')
+    return
+  }
+  
+  try {
+    const points = pointsForm.type === 'add' ? pointsForm.points : -pointsForm.points
+    await adjustPoints(currentMember.value.id, points, pointsForm.remark)
+    ElMessage.success(pointsForm.type === 'add' ? '积分增加成功' : '积分扣减成功')
+    pointsDialogVisible.value = false
+    loadTableData()
+  } catch (error) {
+    console.error('积分调整失败:', error)
+    ElMessage.error('积分调整失败')
+  }
+}
+
+const submitEdit = async () => {
+  if (!editFormRef.value) return
+  
+  try {
+    await editFormRef.value.validate()
+  } catch (error) {
+    return
+  }
+  
+  try {
+    const data = {
+      id: editForm.id,
+      nickname: editForm.nickname,
+      phone: editForm.phone,
+      memberLevel: editForm.memberLevel,
+      avatar: editForm.avatar
+    }
+    
+    await updateMember(data)
+    ElMessage.success(editForm.id ? '编辑成功' : '新增成功')
+    editDialogVisible.value = false
+    loadTableData()
+  } catch (error) {
+    console.error('保存会员失败:', error)
+    ElMessage.error('保存失败')
+  }
 }
 
 const handleSizeChange = (size) => {
@@ -295,6 +526,44 @@ onMounted(() => {
 </script>
 
 <style lang="scss" scoped>
+.page-container {
+  padding: 20px;
+  background: #f5f7fa;
+  min-height: calc(100vh - 84px);
+}
+
+.card-container {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+}
+
+.search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 20px;
+  
+  .search-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    
+    span {
+      color: #606266;
+      font-size: 14px;
+    }
+  }
+}
+
+.pagination-container {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
 .points {
   color: #e6a23c;
   font-weight: 600;

@@ -39,21 +39,9 @@
           <el-icon><Plus /></el-icon>
           新增原料
         </el-button>
-        <el-button type="primary" @click="handleInbound">
-          <el-icon><Upload /></el-icon>
-          入库
-        </el-button>
-        <el-button type="warning" @click="handleOutbound">
-          <el-icon><Download /></el-icon>
-          出库
-        </el-button>
         <el-button type="info" @click="handleCheck">
           <el-icon><DocumentChecked /></el-icon>
-          盘点
-        </el-button>
-        <el-button type="warning" @click="handleExport">
-          <el-icon><Download /></el-icon>
-          导出
+          预警列表
         </el-button>
       </div>
 
@@ -94,12 +82,12 @@
         </el-table-column>
         <el-table-column label="入库单价" width="100" align="right">
           <template #default="{ row }">
-            ¥{{ row.price.toFixed(2) }}
+            ¥{{ (row.price || 0).toFixed(2) }}
           </template>
         </el-table-column>
         <el-table-column prop="supplier" label="供应商" width="150" />
-        <el-table-column prop="lastInbound" label="最近入库" width="180" />
-        <el-table-column label="操作" width="200" align="center" fixed="right">
+        <el-table-column prop="lastInboundTime" label="最近入库" width="180" />
+        <el-table-column label="操作" width="280" align="center" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link size="small" @click="handleEdit(row)">
               <el-icon><Edit /></el-icon>
@@ -107,7 +95,11 @@
             </el-button>
             <el-button type="success" link size="small" @click="handleQuickIn(row)">
               <el-icon><Plus /></el-icon>
-              快速入库
+              入库
+            </el-button>
+            <el-button type="warning" link size="small" @click="handleQuickOut(row)">
+              <el-icon><Minus /></el-icon>
+              出库
             </el-button>
             <el-button type="danger" link size="small" @click="handleDelete(row)">
               <el-icon><Delete /></el-icon>
@@ -131,42 +123,205 @@
     </div>
 
     <el-dialog 
-      v-model="inboundDialogVisible" 
-      title="原料入库" 
-      width="500px"
+      v-model="materialDialogVisible" 
+      :title="dialogTitle" 
+      width="600px"
+      :close-on-click-modal="false"
     >
-      <el-form label-width="100px">
+      <el-form 
+        ref="materialFormRef" 
+        :model="materialForm" 
+        :rules="materialRules" 
+        label-width="100px"
+      >
+        <el-row :gutter="20">
+          <el-col :span="24">
+            <el-form-item label="原料名称" prop="name">
+              <el-input v-model="materialForm.name" placeholder="请输入原料名称" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="原料类别" prop="category">
+              <el-select v-model="materialForm.category" placeholder="请选择类别" style="width: 100%">
+                <el-option label="咖啡豆" value="beans" />
+                <el-option label="牛奶/奶制品" value="milk" />
+                <el-option label="糖浆/酱料" value="syrup" />
+                <el-option label="杯具/包装" value="packaging" />
+                <el-option label="其他原料" value="other" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="单位" prop="unit">
+              <el-input v-model="materialForm.unit" placeholder="请输入单位，如：kg, L, 个" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="当前库存" prop="currentStock">
+              <el-input-number 
+                v-model="materialForm.currentStock" 
+                :min="0" 
+                :precision="2" 
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="安全库存" prop="minStock">
+              <el-input-number 
+                v-model="materialForm.minStock" 
+                :min="0" 
+                :precision="2" 
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="入库单价" prop="price">
+              <el-input-number 
+                v-model="materialForm.price" 
+                :min="0" 
+                :precision="2" 
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="供应商">
+              <el-input v-model="materialForm.supplier" placeholder="请输入供应商" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="备注">
+              <el-input 
+                v-model="materialForm.remark" 
+                type="textarea" 
+                :rows="2" 
+                placeholder="请输入备注"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+      <template #footer>
+        <el-button @click="materialDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleSaveMaterial">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog 
+      v-model="inboundDialogVisible" 
+      :title="inboundTitle" 
+      width="500px"
+      :close-on-click-modal="false"
+    >
+      <el-form 
+        ref="inboundFormRef" 
+        :model="inboundForm" 
+        :rules="inboundRules" 
+        label-width="100px"
+      >
         <el-form-item label="原料名称">
           <span>{{ currentStock?.name }}</span>
         </el-form-item>
-        <el-form-item label="入库数量">
-          <el-input-number v-model="inboundForm.quantity" :min="1" :precision="2" style="width: 100%" />
+        <el-form-item label="当前库存">
+          <span>{{ currentStock?.currentStock }}{{ currentStock?.unit }}</span>
         </el-form-item>
-        <el-form-item label="入库单价">
-          <el-input-number v-model="inboundForm.price" :min="0" :precision="2" style="width: 100%" />
+        <el-form-item label="变动数量" prop="quantity">
+          <el-input-number 
+            v-model="inboundForm.quantity" 
+            :min="0.01" 
+            :precision="2" 
+            style="width: 100%"
+          />
         </el-form-item>
-        <el-form-item label="供应商">
-          <el-input v-model="inboundForm.supplier" placeholder="请输入供应商" />
+        <el-form-item v-if="isInbound" label="入库单价">
+          <el-input-number 
+            v-model="inboundForm.price" 
+            :min="0" 
+            :precision="2" 
+            style="width: 100%"
+          />
         </el-form-item>
         <el-form-item label="备注">
-          <el-input v-model="inboundForm.remark" type="textarea" :rows="2" />
+          <el-input 
+            v-model="inboundForm.remark" 
+            type="textarea" 
+            :rows="2" 
+            placeholder="请输入备注"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="inboundDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitInbound">确认入库</el-button>
+        <el-button type="primary" @click="submitInbound">确认{{ isInbound ? '入库' : '出库' }}</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog 
+      v-model="warningDialogVisible" 
+      title="库存预警列表" 
+      width="800px"
+    >
+      <el-table 
+        :data="warningList" 
+        stripe 
+        style="width: 100%"
+        v-loading="loadingWarning"
+      >
+        <el-table-column prop="id" label="ID" width="80" align="center" />
+        <el-table-column prop="name" label="原料名称" min-width="150" />
+        <el-table-column label="类别" width="120">
+          <template #default="{ row }">
+            <el-tag :type="getCategoryType(row.category)" size="small">
+              {{ getCategoryName(row.category) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="当前库存" width="130" align="right">
+          <template #default="{ row }">
+            <span class="stock-value stock-empty">
+              {{ row.currentStock }}{{ row.unit }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="安全库存" width="100" align="right">
+          <template #default="{ row }">
+            {{ row.minStock }}{{ row.unit }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="supplier" label="供应商" width="150" />
+      </el-table>
+      <template #footer>
+        <el-button @click="warningDialogVisible = false">关闭</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  getStockList,
+  getWarningList,
+  addStock,
+  updateStock,
+  deleteStock,
+  stockIn,
+  stockOut
+} from '@/api/stock'
 
 const loading = ref(false)
+const loadingWarning = ref(false)
+const materialDialogVisible = ref(false)
 const inboundDialogVisible = ref(false)
+const warningDialogVisible = ref(false)
+const materialFormRef = ref(null)
+const inboundFormRef = ref(null)
 const currentStock = ref(null)
+const isInbound = ref(true)
+const warningList = ref([])
 
 const searchForm = reactive({
   category: '',
@@ -182,12 +337,56 @@ const pagination = reactive({
 
 const tableData = ref([])
 
+const dialogTitle = computed(() => {
+  return materialForm.value.id ? '编辑原料' : '新增原料'
+})
+
+const inboundTitle = computed(() => {
+  return isInbound.value ? '原料入库' : '原料出库'
+})
+
+const materialForm = reactive({
+  id: null,
+  name: '',
+  category: '',
+  unit: '',
+  currentStock: 0,
+  minStock: 0,
+  price: 0,
+  supplier: '',
+  remark: '',
+  status: 1
+})
+
+const materialRules = {
+  name: [
+    { required: true, message: '请输入原料名称', trigger: 'blur' }
+  ],
+  category: [
+    { required: true, message: '请选择原料类别', trigger: 'change' }
+  ],
+  unit: [
+    { required: true, message: '请输入单位', trigger: 'blur' }
+  ],
+  currentStock: [
+    { required: true, message: '请输入当前库存', trigger: 'blur' }
+  ],
+  minStock: [
+    { required: true, message: '请输入安全库存', trigger: 'blur' }
+  ]
+}
+
 const inboundForm = reactive({
   quantity: 0,
   price: 0,
-  supplier: '',
   remark: ''
 })
+
+const inboundRules = {
+  quantity: [
+    { required: true, message: '请输入数量', trigger: 'blur' }
+  ]
+}
 
 const categoryMap = {
   beans: { name: '咖啡豆', type: 'warning' },
@@ -224,20 +423,57 @@ const getTableRowClass = ({ row }) => {
   return ''
 }
 
-const loadTableData = () => {
+const filterByStockStatus = (data) => {
+  if (!searchForm.status) return data
+  return data.filter(row => {
+    if (searchForm.status === 'normal') return row.currentStock >= row.minStock
+    if (searchForm.status === 'low') return row.currentStock > 0 && row.currentStock < row.minStock
+    if (searchForm.status === 'empty') return row.currentStock <= 0
+    return true
+  })
+}
+
+const loadTableData = async () => {
   loading.value = true
-  tableData.value = [
-    { id: 1, name: '浓缩咖啡豆(意式)', category: 'beans', currentStock: 5, unit: 'kg', minStock: 10, price: 85, supplier: '某咖啡豆供应商', lastInbound: '2026-05-08 10:30:00' },
-    { id: 2, name: '全脂牛奶', category: 'milk', currentStock: 20, unit: 'L', minStock: 50, price: 12, supplier: '某牛奶供应商', lastInbound: '2026-05-10 08:00:00' },
-    { id: 3, name: '焦糖糖浆', category: 'syrup', currentStock: 3, unit: '瓶', minStock: 5, price: 45, supplier: '某糖浆供应商', lastInbound: '2026-05-05 14:20:00' },
-    { id: 4, name: '一次性纸杯(中)', category: 'packaging', currentStock: 500, unit: '个', minStock: 200, price: 0.5, supplier: '某包装供应商', lastInbound: '2026-05-01 09:00:00' },
-    { id: 5, name: '一次性纸杯(大)', category: 'packaging', currentStock: 380, unit: '个', minStock: 200, price: 0.6, supplier: '某包装供应商', lastInbound: '2026-05-01 09:00:00' },
-    { id: 6, name: '奶盖粉', category: 'milk', currentStock: 12, unit: 'kg', minStock: 10, price: 68, supplier: '某原料供应商', lastInbound: '2026-05-06 11:00:00' },
-    { id: 7, name: '抹茶粉', category: 'other', currentStock: 0, unit: 'kg', minStock: 5, price: 120, supplier: '某原料供应商', lastInbound: '2026-04-20 15:30:00' },
-    { id: 8, name: '拿铁艺术咖啡豆', category: 'beans', currentStock: 25, unit: 'kg', minStock: 10, price: 95, supplier: '某咖啡豆供应商', lastInbound: '2026-05-09 10:00:00' }
-  ]
-  pagination.total = tableData.value.length
-  loading.value = false
+  try {
+    const params = {
+      page: pagination.page,
+      size: pagination.pageSize
+    }
+    
+    if (searchForm.category) {
+      params.category = searchForm.category
+    }
+    if (searchForm.keyword) {
+      params.keyword = searchForm.keyword
+    }
+    
+    const pageData = await getStockList(params)
+    if (pageData && pageData.records) {
+      let records = pageData.records
+      if (searchForm.status) {
+        records = filterByStockStatus(records)
+      }
+      tableData.value = records
+      pagination.total = searchForm.status ? records.length : pageData.total
+    } else if (Array.isArray(pageData)) {
+      let records = pageData
+      if (searchForm.status) {
+        records = filterByStockStatus(records)
+      }
+      tableData.value = records
+      pagination.total = records.length
+    } else {
+      tableData.value = []
+      pagination.total = 0
+    }
+  } catch (error) {
+    console.error('加载原料列表失败:', error)
+    tableData.value = []
+    pagination.total = 0
+  } finally {
+    loading.value = false
+  }
 }
 
 const handleSearch = () => {
@@ -253,57 +489,149 @@ const handleReset = () => {
 }
 
 const handleAdd = () => {
-  ElMessage.info('新增原料功能开发中')
+  materialForm.id = null
+  materialForm.name = ''
+  materialForm.category = ''
+  materialForm.unit = ''
+  materialForm.currentStock = 0
+  materialForm.minStock = 0
+  materialForm.price = 0
+  materialForm.supplier = ''
+  materialForm.remark = ''
+  materialDialogVisible.value = true
 }
 
 const handleEdit = (row) => {
-  ElMessage.info('编辑原料功能开发中')
+  materialForm.id = row.id
+  materialForm.name = row.name
+  materialForm.category = row.category
+  materialForm.unit = row.unit
+  materialForm.currentStock = row.currentStock
+  materialForm.minStock = row.minStock
+  materialForm.price = row.price
+  materialForm.supplier = row.supplier
+  materialForm.remark = row.remark
+  materialForm.status = row.status
+  materialDialogVisible.value = true
+}
+
+const handleSaveMaterial = async () => {
+  if (!materialFormRef.value) return
+  
+  try {
+    await materialFormRef.value.validate()
+  } catch (error) {
+    return
+  }
+  
+  try {
+    const data = { ...materialForm }
+    
+    if (materialForm.id) {
+      await updateStock(data)
+      ElMessage.success('更新成功')
+    } else {
+      await addStock(data)
+      ElMessage.success('新增成功')
+    }
+    
+    materialDialogVisible.value = false
+    loadTableData()
+  } catch (error) {
+    console.error('保存原料失败:', error)
+    ElMessage.error('保存失败')
+  }
 }
 
 const handleDelete = (row) => {
-  ElMessageBox.confirm('确定要删除该原料吗？', '提示', {
+  ElMessageBox.confirm(`确定要删除原料"${row.name}"吗？`, '提示', {
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
-  }).then(() => {
-    ElMessage.success('删除成功')
-    loadTableData()
+  }).then(async () => {
+    try {
+      await deleteStock(row.id)
+      ElMessage.success('删除成功')
+      loadTableData()
+    } catch (error) {
+      console.error('删除原料失败:', error)
+      ElMessage.error('删除失败')
+    }
   }).catch(() => {})
 }
 
 const handleQuickIn = (row) => {
   currentStock.value = row
+  isInbound.value = true
   inboundForm.quantity = 0
   inboundForm.price = row.price
-  inboundForm.supplier = row.supplier
   inboundForm.remark = ''
   inboundDialogVisible.value = true
 }
 
-const handleInbound = () => {
-  ElMessage.info('批量入库功能开发中')
+const handleQuickOut = (row) => {
+  currentStock.value = row
+  isInbound.value = false
+  inboundForm.quantity = 0
+  inboundForm.price = row.price
+  inboundForm.remark = ''
+  inboundDialogVisible.value = true
 }
 
-const handleOutbound = () => {
-  ElMessage.info('原料出库功能开发中')
-}
-
-const handleCheck = () => {
-  ElMessage.info('库存盘点功能开发中')
-}
-
-const submitInbound = () => {
+const submitInbound = async () => {
+  if (!currentStock.value) return
+  
   if (inboundForm.quantity <= 0) {
-    ElMessage.warning('请输入入库数量')
+    ElMessage.warning('请输入数量')
     return
   }
-  ElMessage.success(`入库成功：${inboundForm.quantity}${currentStock.value?.unit}`)
-  inboundDialogVisible.value = false
-  loadTableData()
+  
+  if (!isInbound.value && inboundForm.quantity > currentStock.value.currentStock) {
+    ElMessage.warning('出库数量不能超过当前库存')
+    return
+  }
+  
+  try {
+    const params = {
+      materialId: currentStock.value.id,
+      quantity: inboundForm.quantity,
+      unitPrice: inboundForm.price,
+      remark: inboundForm.remark
+    }
+    
+    if (isInbound.value) {
+      await stockIn(params)
+      ElMessage.success(`入库成功：${inboundForm.quantity}${currentStock.value.unit}`)
+    } else {
+      await stockOut(params)
+      ElMessage.success(`出库成功：${inboundForm.quantity}${currentStock.value.unit}`)
+    }
+    
+    inboundDialogVisible.value = false
+    loadTableData()
+  } catch (error) {
+    console.error('操作失败:', error)
+    ElMessage.error('操作失败')
+  }
 }
 
-const handleExport = () => {
-  ElMessage.success('导出功能开发中')
+const handleCheck = async () => {
+  loadingWarning.value = true
+  try {
+    const data = await getWarningList()
+    if (data && Array.isArray(data)) {
+      warningList.value = data
+    } else {
+      warningList.value = []
+    }
+    warningDialogVisible.value = true
+  } catch (error) {
+    console.error('加载预警列表失败:', error)
+    warningList.value = []
+    warningDialogVisible.value = true
+  } finally {
+    loadingWarning.value = false
+  }
 }
 
 const handleSizeChange = (size) => {
@@ -322,6 +650,44 @@ onMounted(() => {
 </script>
 
 <style lang="scss" scoped>
+.page-container {
+  padding: 20px;
+  background: #f5f7fa;
+  min-height: calc(100vh - 84px);
+}
+
+.card-container {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+}
+
+.search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 20px;
+  
+  .search-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    
+    span {
+      color: #606266;
+      font-size: 14px;
+    }
+  }
+}
+
+.pagination-container {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
 .stock-value {
   font-weight: 600;
   

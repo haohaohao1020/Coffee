@@ -17,7 +17,7 @@ export function deleteCategory(id) {
 }
 
 export function getGoodsList(params) {
-  return http.get('/admin/goods/list', { params })
+  return http.get('/admin/goods/list', params)
 }
 
 export function getGoodsDetail(id) {
@@ -41,7 +41,7 @@ export function toggleGoods(id, status) {
 }
 
 export function getSpecList(goodsId) {
-  return http.get('/admin/goods/spec/list', { params: { goodsId } })
+  return http.get('/admin/goods/spec/list', { goodsId })
 }
 
 export function saveSpec(goodsId, specs) {
@@ -53,7 +53,7 @@ export function deleteSpec(id) {
 }
 
 export function getToppingList(goodsId) {
-  return http.get('/admin/goods/topping/list', { params: { goodsId } })
+  return http.get('/admin/goods/topping/list', { goodsId })
 }
 
 export function saveTopping(goodsId, toppings) {
@@ -65,7 +65,7 @@ export function getHotGoods() {
 }
 
 export function getNewGoods() {
-  return http.get('/admin/goods/list', { params: { page: 1, size: 10 } })
+  return http.get('/admin/goods/list', { page: 1, size: 10 })
 }
 
 export default {
