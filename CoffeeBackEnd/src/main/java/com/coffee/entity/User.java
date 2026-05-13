@@ -16,6 +16,7 @@ public class User {
     private Integer memberLevel;
     private String memberLevelName;
     private Integer points;
+    private java.math.BigDecimal balance;
     private java.math.BigDecimal totalSpent;
     private LocalDateTime joinDate;
     

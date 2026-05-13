@@ -59,6 +59,11 @@
             <span class="points">{{ row.points || 0 }}</span>
           </template>
         </el-table-column>
+        <el-table-column label="余额" width="100" align="right">
+          <template #default="{ row }">
+            <span class="balance">¥{{ formatPrice(row.balance) }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="累计消费" width="120" align="right">
           <template #default="{ row }">
             <span class="total-spent">¥{{ formatPrice(row.totalSpent) }}</span>
@@ -121,8 +126,9 @@
 
         <el-descriptions :column="2" border>
           <el-descriptions-item label="注册时间">{{ currentMember.joinDate }}</el-descriptions-item>
-          <el-descriptions-item label="累计消费">¥{{ formatPrice(currentMember.totalSpent) }}</el-descriptions-item>
+          <el-descriptions-item label="当前余额">¥{{ formatPrice(currentMember.balance) }}</el-descriptions-item>
           <el-descriptions-item label="当前积分">{{ currentMember.points || 0 }}</el-descriptions-item>
+          <el-descriptions-item label="累计消费">¥{{ formatPrice(currentMember.totalSpent) }}</el-descriptions-item>
           <el-descriptions-item label="会员等级">{{ currentMember.memberLevelName }}</el-descriptions-item>
         </el-descriptions>
 
@@ -152,6 +158,9 @@
       <el-form ref="rechargeFormRef" :model="rechargeForm" :rules="rechargeRules" label-width="80px">
         <el-form-item label="会员">
           <span>{{ currentMember?.nickname || currentMember?.phone }}</span>
+        </el-form-item>
+        <el-form-item label="当前余额">
+          <span class="current-balance">¥{{ formatPrice(currentMember?.balance) }}</span>
         </el-form-item>
         <el-form-item label="充值金额" prop="amount">
           <el-input-number v-model="rechargeForm.amount" :min="0" :precision="2" style="width: 100%" />
@@ -237,6 +246,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { 
   getMemberList, 
   getMemberDetail, 
+  addMember,
   updateMember,
   rechargeMember,
   adjustPoints,
@@ -446,7 +456,7 @@ const submitRecharge = async () => {
   }
   
   try {
-    await rechargeMember(currentMember.value.id, rechargeForm.amount, rechargeForm.remark)
+    await rechargeMember(currentMember.value.id, rechargeForm.amount, rechargeForm.bonusAmount, rechargeForm.remark)
     ElMessage.success(`充值成功：¥${rechargeForm.amount}`)
     rechargeDialogVisible.value = false
     loadTableData()
@@ -500,8 +510,14 @@ const submitEdit = async () => {
       avatar: editForm.avatar
     }
     
-    await updateMember(data)
-    ElMessage.success(editForm.id ? '编辑成功' : '新增成功')
+    if (editForm.id) {
+      await updateMember(data)
+      ElMessage.success('编辑成功')
+    } else {
+      await addMember(data)
+      ElMessage.success('新增成功')
+    }
+    
     editDialogVisible.value = false
     loadTableData()
   } catch (error) {

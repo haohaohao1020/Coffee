@@ -167,6 +167,15 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  getEmployeeList,
+  addEmployee,
+  updateEmployee,
+  deleteEmployee,
+  toggleEmployeeStatus,
+  resetPassword,
+  getRoleList
+} from '@/api/employee'
 
 const loading = ref(false)
 const dialogVisible = ref(false)
@@ -209,24 +218,56 @@ const rules = {
   roleId: [{ required: true, message: '请选择角色', trigger: 'change' }]
 }
 
-const loadRoleList = () => {
-  roleList.value = [
-    { id: 1, name: '店长', description: '拥有所有权限' },
-    { id: 2, name: '店员', description: '商品、订单、库存管理' },
-    { id: 3, name: '收银员', description: '订单、会员管理' }
-  ]
+const loadRoleList = async () => {
+  try {
+    const data = await getRoleList()
+    roleList.value = Array.isArray(data) ? data : []
+  } catch (error) {
+    console.error('加载角色列表失败:', error)
+    roleList.value = [
+      { id: 1, name: '店长', description: '拥有所有权限' },
+      { id: 2, name: '店员', description: '商品、订单、库存管理' },
+      { id: 3, name: '收银员', description: '订单、会员管理' }
+    ]
+  }
 }
 
-const loadTableData = () => {
+const loadTableData = async () => {
   loading.value = true
-  tableData.value = [
-    { id: 1, username: 'admin', realName: '张店长', phone: '138****8888', avatar: '', roleName: '店长', roleId: 1, status: 1, createTime: '2025-01-01 10:00:00', lastLogin: '2026-05-10 14:30:00', remark: '' },
-    { id: 2, username: 'lisi', realName: '李四', phone: '139****1234', avatar: '', roleName: '店员', roleId: 2, status: 1, createTime: '2025-03-15 09:00:00', lastLogin: '2026-05-10 09:15:00', remark: '' },
-    { id: 3, username: 'wangwu', realName: '王五', phone: '150****5678', avatar: '', roleName: '收银员', roleId: 3, status: 1, createTime: '2025-06-20 10:30:00', lastLogin: '2026-05-09 18:00:00', remark: '' },
-    { id: 4, username: 'zhaoliu', realName: '赵六', phone: '158****9012', avatar: '', roleName: '店员', roleId: 2, status: 0, createTime: '2025-08-10 14:00:00', lastLogin: '2026-04-20 10:00:00', remark: '已离职' }
-  ]
-  pagination.total = tableData.value.length
-  loading.value = false
+  try {
+    const params = {
+      page: pagination.page,
+      size: pagination.pageSize
+    }
+    
+    if (searchForm.status !== null && searchForm.status !== '' && searchForm.status !== undefined) {
+      params.status = searchForm.status
+    }
+    if (searchForm.roleId) {
+      params.roleId = searchForm.roleId
+    }
+    if (searchForm.keyword) {
+      params.keyword = searchForm.keyword
+    }
+    
+    const pageData = await getEmployeeList(params)
+    if (pageData && pageData.records) {
+      tableData.value = pageData.records
+      pagination.total = pageData.total
+    } else if (Array.isArray(pageData)) {
+      tableData.value = pageData
+      pagination.total = pageData.length
+    } else {
+      tableData.value = []
+      pagination.total = 0
+    }
+  } catch (error) {
+    console.error('加载员工列表失败:', error)
+    tableData.value = []
+    pagination.total = 0
+  } finally {
+    loading.value = false
+  }
 }
 
 const handleSearch = () => {
@@ -275,8 +316,15 @@ const handleStatusChange = (row) => {
       cancelButtonText: '取消',
       type: 'warning'
     }
-  ).then(() => {
-    ElMessage.success(`员工已${row.status ? '启用' : '禁用'}`)
+  ).then(async () => {
+    try {
+      await toggleEmployeeStatus(row.id, row.status)
+      ElMessage.success(`员工已${row.status ? '启用' : '禁用'}`)
+    } catch (error) {
+      console.error('切换员工状态失败:', error)
+      row.status = row.status ? 0 : 1
+      ElMessage.error('操作失败')
+    }
   }).catch(() => {
     row.status = row.status ? 0 : 1
   })
@@ -291,8 +339,14 @@ const handleResetPwd = (row) => {
       cancelButtonText: '取消',
       type: 'warning'
     }
-  ).then(() => {
-    ElMessage.success('密码已重置为：123456')
+  ).then(async () => {
+    try {
+      await resetPassword(row.id)
+      ElMessage.success('密码已重置为：123456')
+    } catch (error) {
+      console.error('重置密码失败:', error)
+      ElMessage.error('重置密码失败')
+    }
   })
 }
 
@@ -305,25 +359,53 @@ const handleDelete = (row) => {
       cancelButtonText: '取消',
       type: 'warning'
     }
-  ).then(() => {
-    tableData.value = tableData.value.filter(item => item.id !== row.id)
-    pagination.total--
-    ElMessage.success('删除成功')
+  ).then(async () => {
+    try {
+      await deleteEmployee(row.id)
+      loadTableData()
+      ElMessage.success('删除成功')
+    } catch (error) {
+      console.error('删除员工失败:', error)
+      ElMessage.error('删除失败')
+    }
   })
 }
 
-const submitForm = () => {
-  formRef.value.validate((valid) => {
-    if (valid) {
-      if (isEdit.value) {
-        ElMessage.success('编辑成功')
-      } else {
-        ElMessage.success('新增成功')
-      }
-      dialogVisible.value = false
-      loadTableData()
+const submitForm = async () => {
+  if (!formRef.value) return
+  
+  try {
+    await formRef.value.validate()
+  } catch (error) {
+    return
+  }
+  
+  try {
+    const data = {
+      id: form.id,
+      username: form.username,
+      realName: form.realName,
+      password: form.password,
+      phone: form.phone,
+      roleId: form.roleId,
+      status: form.status,
+      remark: form.remark
     }
-  })
+    
+    if (isEdit.value) {
+      await updateEmployee(data)
+      ElMessage.success('编辑成功')
+    } else {
+      await addEmployee(data)
+      ElMessage.success('新增成功')
+    }
+    
+    dialogVisible.value = false
+    loadTableData()
+  } catch (error) {
+    console.error('保存员工失败:', error)
+    ElMessage.error('保存失败')
+  }
 }
 
 const handleExport = () => {

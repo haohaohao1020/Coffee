@@ -109,6 +109,45 @@ public class AdminMemberController {
         return Result.success();
     }
 
+    @PostMapping("/add")
+    public Result<Void> addMember(@RequestBody User user) {
+        if (user.getPhone() == null || user.getPhone().isEmpty()) {
+            return Result.error("手机号不能为空");
+        }
+        
+        Long existCount = userMapper.selectCount(
+            new LambdaQueryWrapper<User>().eq(User::getPhone, user.getPhone())
+        );
+        if (existCount > 0) {
+            return Result.error("该手机号已注册");
+        }
+        
+        user.setJoinDate(LocalDateTime.now());
+        user.setCreateTime(LocalDateTime.now());
+        user.setUpdateTime(LocalDateTime.now());
+        if (user.getMemberLevel() == null) {
+            user.setMemberLevel(1);
+            user.setMemberLevelName("普通会员");
+        } else if (user.getMemberLevel() == 2) {
+            user.setMemberLevelName("银卡会员");
+        } else if (user.getMemberLevel() == 3) {
+            user.setMemberLevelName("金卡会员");
+        }
+        if (user.getPoints() == null) {
+            user.setPoints(0);
+        }
+        if (user.getBalance() == null) {
+            user.setBalance(BigDecimal.ZERO);
+        }
+        if (user.getTotalSpent() == null) {
+            user.setTotalSpent(BigDecimal.ZERO);
+        }
+        user.setDeleted(0);
+        
+        userMapper.insert(user);
+        return Result.success();
+    }
+
     @PostMapping("/recharge")
     public Result<Void> recharge(@RequestParam Long userId, 
                                   @RequestParam BigDecimal amount,
@@ -122,6 +161,11 @@ public class AdminMemberController {
         if (bonusAmount == null) {
             bonusAmount = BigDecimal.ZERO;
         }
+        
+        BigDecimal currentBalance = user.getBalance() != null ? user.getBalance() : BigDecimal.ZERO;
+        user.setBalance(currentBalance.add(amount).add(bonusAmount));
+        user.setUpdateTime(LocalDateTime.now());
+        userMapper.updateById(user);
         
         Long operatorId = EmployeeContext.getCurrentId();
         String operatorName = "系统";

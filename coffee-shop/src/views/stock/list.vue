@@ -338,7 +338,7 @@ const pagination = reactive({
 const tableData = ref([])
 
 const dialogTitle = computed(() => {
-  return materialForm.value.id ? '编辑原料' : '新增原料'
+  return materialForm.id ? '编辑原料' : '新增原料'
 })
 
 const inboundTitle = computed(() => {

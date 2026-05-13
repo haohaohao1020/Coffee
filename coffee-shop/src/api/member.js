@@ -8,12 +8,20 @@ export function getMemberDetail(id) {
   return http.get(`/admin/member/detail/${id}`)
 }
 
+export function addMember(data) {
+  return http.post('/admin/member/add', data)
+}
+
 export function updateMember(data) {
   return http.post('/admin/member/update', data)
 }
 
-export function rechargeMember(userId, amount, remark) {
-  return http.post(`/admin/member/recharge?userId=${userId}&amount=${amount}&remark=${remark || ''}`)
+export function rechargeMember(userId, amount, bonusAmount, remark) {
+  let url = `/admin/member/recharge?userId=${userId}&amount=${amount}&remark=${remark || ''}`
+  if (bonusAmount) {
+    url += `&bonusAmount=${bonusAmount}`
+  }
+  return http.post(url)
 }
 
 export function adjustPoints(userId, points, remark) {
@@ -35,6 +43,7 @@ export function getMemberLevels() {
 export default {
   getMemberList,
   getMemberDetail,
+  addMember,
   updateMember,
   rechargeMember,
   adjustPoints,

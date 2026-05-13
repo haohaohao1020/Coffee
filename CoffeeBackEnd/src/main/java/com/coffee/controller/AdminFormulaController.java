@@ -87,6 +87,48 @@ public class AdminFormulaController {
         return Result.success(formula);
     }
 
+    @GetMapping("/detail/{id}")
+    public Result<Map<String, Object>> getFormulaDetail(@PathVariable Long id) {
+        Formula formula = formulaMapper.selectById(id);
+        if (formula == null) {
+            return Result.error("配方不存在");
+        }
+        
+        Map<String, Object> result = new HashMap<>();
+        result.put("id", formula.getId());
+        result.put("goodsId", formula.getGoodsId());
+        result.put("ingredients", formula.getIngredients());
+        result.put("totalCost", formula.getTotalCost());
+        result.put("remark", formula.getRemark());
+        result.put("status", formula.getStatus());
+        result.put("createTime", formula.getCreateTime());
+        result.put("updateTime", formula.getUpdateTime());
+        
+        Goods goods = goodsMapper.selectById(formula.getGoodsId());
+        if (goods != null) {
+            result.put("goodsName", goods.getName());
+            result.put("goodsImage", goods.getImage());
+            result.put("goodsPrice", goods.getPrice());
+            if (goods.getPrice() != null && formula.getTotalCost() != null 
+                && formula.getTotalCost().compareTo(java.math.BigDecimal.ZERO) > 0) {
+                java.math.BigDecimal margin = goods.getPrice().subtract(formula.getTotalCost());
+                result.put("marginRate", margin.divide(goods.getPrice(), 4, java.math.RoundingMode.HALF_UP));
+            }
+        }
+        
+        try {
+            List<Map<String, Object>> ingredientList = objectMapper.readValue(
+                formula.getIngredients() != null ? formula.getIngredients() : "[]",
+                new TypeReference<List<Map<String, Object>>>() {}
+            );
+            result.put("ingredientList", ingredientList);
+        } catch (Exception e) {
+            result.put("ingredientList", new ArrayList<>());
+        }
+        
+        return Result.success(result);
+    }
+
     @PostMapping("/add")
     public Result<Void> addFormula(@RequestBody Formula formula) {
         formula.setCreateTime(LocalDateTime.now());
